@@ -6,7 +6,7 @@
 
 <p align="center">Know how vLLM will serve your LLM before you run it.</p>
 
-<p align="center"><a href="https://arxiv.org/abs/XXXX.XXXXX"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b.svg"></a></p>
+<p align="center"><a href="https://arxiv.org/abs/2611.37708"><img alt="arXiv" src="https://img.shields.io/badge/arXiv-2611.37708-b31b1b.svg"></a></p>
 
 <!-- pypi-links: the PyPI page is built from this README (pyproject.toml, tool.hatch.metadata.hooks.fancy-pypi-readme) -->
 
@@ -15,9 +15,10 @@ service-level objectives (SLOs) before you deploy. For a given workload, it pred
 and the time per output token (TPOT), both as means and 95th percentiles, and the throughput in completed requests per
 second.
 
-ServeCast comes from the paper *ServeCast: Predicting LLM Serving Throughput and Latency Across Models from
-Microbenchmarks* (Incerto, Yang, Sun and Tribastone, 2026). This repository holds the tool. You can use it to replicate
-the paper's experiments, or to predict GPUs, LLMs and workloads that the paper did not study.
+ServeCast comes from the paper [*ServeCast: Predicting LLM Serving Throughput and Latency Across Models from
+Microbenchmarks*](https://arxiv.org/abs/2611.37708) (Incerto, Yang, Sun and Tribastone, 2026). This repository
+holds the tool. You can use it to replicate the paper's experiments, or to predict GPUs, LLMs and workloads that
+the paper did not study.
 
 ## Quick start
 
@@ -105,8 +106,10 @@ If you use ServeCast, please cite the paper that introduced it:
   title         = {{ServeCast}: Predicting {LLM} Serving Throughput and Latency Across Models from Microbenchmarks},
   author        = {Incerto, Emilio and Yang, Lishan and Sun, Yu and Tribastone, Mirco},
   year          = {2026},
-  eprint        = {XXXX.XXXXX},
-  archivePrefix = {arXiv}
+  eprint        = {2611.37708},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.PF},
+  url           = {https://arxiv.org/abs/2611.37708}
 }
 ```
 

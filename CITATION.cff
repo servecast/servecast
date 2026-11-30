@@ -26,5 +26,6 @@ preferred-citation:
     - family-names: Tribastone
       given-names: Mirco
   year: 2026
-  journal: "arXiv preprint arXiv:XXXX.XXXXX"
-  url: "https://arxiv.org/abs/XXXX.XXXXX"
+  journal: "arXiv preprint arXiv:2611.37708"
+  url: "https://arxiv.org/abs/2611.37708"
+  doi: "10.48550/arXiv.2611.37708"

@@ -5,9 +5,9 @@ section. A component's name, such as `c62ebe75`, never changes meaning from one 
 that sets `versions:` selects the same components in a later release. `servecast list components` explains each
 component.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-11-30)
 
-The first release.
+The first release, published with the paper, [arXiv:2611.37708](https://arxiv.org/abs/2611.37708).
 
 - `servecast predict` predicts how vLLM 0.25.1 serves a dense LLM on one GPU under a closed workload: the mean and the
   95th percentile of TTFT and TPOT, and the throughput, each with its 95 % interval.

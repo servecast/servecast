@@ -14,9 +14,10 @@ hide:
 <p class="sc-lead">ServeCast predicts the serving performance of an LLM that vLLM serves on a GPU, so that you can check it against your service-level objectives (SLOs) before you deploy. For a given workload, it predicts the time to first token (TTFT) and the time per output token (TPOT), as means and 95th percentiles, and the throughput in completed requests per second. A prediction takes seconds on a laptop,
 without a GPU.</p>
 
-<p class="sc-lead" markdown>ServeCast was introduced in the paper *ServeCast: Predicting LLM Serving Throughput and Latency
-Across Models from Microbenchmarks* (Incerto, Yang, Sun and Tribastone, 2026). Its experiments ship with ServeCast,
-so they can be replicated, and the tool also predicts GPUs, workloads and scenarios the paper did not study.</p>
+<p class="sc-lead" markdown>ServeCast was introduced in the paper [*ServeCast: Predicting LLM Serving Throughput
+and Latency Across Models from Microbenchmarks*](https://arxiv.org/abs/2611.37708) (Incerto, Yang, Sun and
+Tribastone, 2026). Its experiments ship with ServeCast, so they can be replicated, and the tool also predicts GPUs,
+workloads and scenarios the paper did not study.</p>
 
 [Get started](get-started.md){ .md-button .md-button--primary }
 [How it works](concepts.md){ .md-button }

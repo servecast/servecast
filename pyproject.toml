@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "servecast"
-version = "0.0.1"
+version = "0.1.0"
 description = "Predicts LLM serving performance (TTFT, TPOT, throughput) on a GPU running vLLM."
 dynamic = ["readme"]
 # the code, and the request lengths of two shipped traces (CC-BY-4.0; DATA_LICENSES.md lists every trace's licence)
@@ -45,6 +45,7 @@ Homepage = "https://servecast.github.io/servecast/"
 Documentation = "https://servecast.github.io/servecast/"
 Source = "https://github.com/servecast/servecast"
 Issues = "https://github.com/servecast/servecast/issues"
+Paper = "https://arxiv.org/abs/2611.37708"
 
 [project.scripts]
 servecast = "servecast.cli.app:main"

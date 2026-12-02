@@ -120,7 +120,10 @@ def main(out: Path) -> int:
         if dataclasses.replace(spec, name=llm) != geometry.KNOWN[llm]:
             raise SystemExit(f"{repo}'s config.json does not have the numbers of ServeCast's {llm}")
         blocks = -(-int(pr["kv_blocks"]) * int(pr["block_size"]) // CPU_BLOCK)
-        args = sim.engine_args(Path(f"/tmp/steps_{llm.replace('/', '_')}_{campaign['trace']}.jsonl"), model=repo,
+        # no step log: about 18 KB a step, a gigabyte a cell, and the pricing of every step was checked already
+        no_log = {"simulate_forward": True, "clock": "virtual", "timing": "servecast.vllm.TimingProvider",
+                  "timing_args": {"calibration": SV.DEFAULT_CALIBRATION}}
+        args = sim.engine_args(Path("/dev/null"), simulation_config=no_log, model=repo,
                                num_gpu_blocks_override=blocks, block_size=CPU_BLOCK, max_model_len=CONTEXT,
                                kv_cache_memory_bytes=blocks * CPU_BLOCK * spec.kv_bytes_per_token,
                                max_num_seqs=int(pr["max_sequences"]),

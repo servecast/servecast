@@ -6,7 +6,8 @@ traces, over the cells the paper evaluates, as the paper computes it. Runs witho
     python tools/vllm_sim/table4_a100.py tools/vllm_sim/results/a100_all.jsonl \\
         tools/vllm_sim/results/linear_a100_all.jsonl
 
-The second file, the linear provider's run, is optional.
+The second file, the linear provider's run, is optional. --loads low (or high) keeps only each campaign's three lowest
+(or highest) client populations, the same cells for every row.
 
 A target whose three traces are not all simulated yet shows its partial value and the number of traces done; a "*"
 marks an entry that leaves out a cell where the simulator did not converge within its 30-minute cap.
@@ -14,6 +15,7 @@ marks an entry that leaves out a cell where the simulator did not converge withi
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from collections.abc import Callable
@@ -35,10 +37,21 @@ Pred = Callable[[dict[str, Any], dict[str, Any]], float | None]
 Sim = dict[tuple[str, str, int], dict[str, Any]]
 #: the row label of each simulator results file, in the order they are given
 RUNS = ("ServeCast plug-in in vLLM", "vLLM linear, target-fitted")
+#: --loads: which of a campaign's six client populations count, by rank
+LOADS = {"all": "", "low": ", the 3 lowest loads of each campaign", "high": ", the 3 highest loads of each campaign"}
+HALF = 3
 
 
 def ape(pred: float, meas: float) -> float:
     return 100.0 * abs(pred - meas) / meas
+
+
+def in_half(c: dict[str, Any], x: dict[str, Any], loads: str) -> bool:
+    if loads == "all":
+        return True
+    ranks = sorted(y["concurrency"] for y in c["cells"])
+    rank = ranks.index(x["concurrency"])
+    return rank < HALF if loads == "low" else rank >= len(ranks) - HALF
 
 
 def load(path: Path) -> Sim:
@@ -49,7 +62,8 @@ def load(path: Path) -> Sim:
     return sim
 
 
-def entry(campaigns: list[dict[str, Any]], sim: Sim | None, target: str, pred: Pred) -> tuple[float | None, int, int]:
+def entry(campaigns: list[dict[str, Any]], sim: Sim | None, target: str, pred: Pred, loads: str = "all"
+          ) -> tuple[float | None, int, int]:
     """(MAPE, traces with a value, cells left out because the simulator did not converge); `sim` None for the
     paper's row, which has every cell."""
     traces: list[float] = []
@@ -57,7 +71,7 @@ def entry(campaigns: list[dict[str, Any]], sim: Sim | None, target: str, pred: P
     for c in campaigns:
         if c["llm"] != target:
             continue
-        evaluated = [x for x in c["cells"] if x.get("evaluated")]
+        evaluated = [x for x in c["cells"] if x.get("evaluated") and in_half(c, x, loads)]
         if sim is not None and any((c["llm"], c["trace"], x["concurrency"]) not in sim for x in evaluated):
             continue
         values = [v for v in (pred(c, x) for x in evaluated) if v is not None]
@@ -74,11 +88,16 @@ def simulated(sim: Sim, ours: str, field: str, scale: float) -> Pred:
     return pred
 
 
-def main(paths: list[Path]) -> int:
-    if not 1 <= len(paths) <= len(RUNS):
-        raise SystemExit("usage: table4_a100.py PLUGIN_JSONL [LINEAR_JSONL]")
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("runs", type=Path, nargs="+", help="the plug-in's results, then optionally the linear provider's")
+    ap.add_argument("--loads", choices=tuple(LOADS), default="all",
+                    help="only each campaign's 3 lowest or 3 highest client populations")
+    a = ap.parse_args(argv)
+    if len(a.runs) > len(RUNS):
+        raise SystemExit("usage: table4_a100.py PLUGIN_JSONL [LINEAR_JSONL] [--loads all|low|high]")
     campaigns = [c for c in D.campaigns() if c["gpu"] == GPU]
-    sims = [load(p) for p in paths]
+    sims = [load(p) for p in a.runs]
     for title, (ours, field, scale) in METRICS.items():
         def transferred(c: dict[str, Any], x: dict[str, Any], f: str = field) -> float:
             others = [s for s in x["predicted"] if s != c["llm"]]
@@ -86,10 +105,10 @@ def main(paths: list[Path]) -> int:
 
         rows: list[tuple[str, Pred, Sim | None]] = [("ServeCast, transferred", transferred, None)]
         rows += [(label, simulated(sim, ours, field, scale), sim) for label, sim in zip(RUNS, sims, strict=False)]
-        print(f"\nA100, {title}, MAPE %")
+        print(f"\nA100, {title}, MAPE %{LOADS[a.loads]}")
         print(f"{'':28s}" + "".join(f"{n:>15s}" for n in NAMES) + f"{'Mean':>9s}")
         for label, fn, sim in rows:
-            vals = [entry(campaigns, sim, t, fn) for t in ORDER]
+            vals = [entry(campaigns, sim, t, fn, a.loads) for t in ORDER]
             out = ""
             for v, k, miss in vals:
                 star = "*" if miss else " "
@@ -102,4 +121,4 @@ def main(paths: list[Path]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main([Path(p) for p in sys.argv[1:]]))
+    sys.exit(main(sys.argv[1:]))

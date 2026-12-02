@@ -137,11 +137,12 @@ def main(out: Path) -> int:
                 row = serve_cell(engine, campaign, cell, blocks)
                 with out.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row, ensure_ascii=False) + "\n")
-                m = cell["measured"]
+                m = cell.get("measured") or {}  # a cell the paper never measured has no record
+                nan = float("nan")
                 print(f"cell {llm} {campaign['trace']} N={row['concurrency']}: converged {row['converged']}, "
-                      f"X {row.get('throughput_rps', float('nan')):.3f} (meas {m['throughput_rps']:.3f}), "
-                      f"TTFT {row.get('mean_ttft_ms', float('nan')):.1f} ms (meas {m['mean_ttft_s'] * 1e3:.1f}), "
-                      f"TPOT {row.get('mean_tpot_ms', float('nan')):.2f} ms (meas {m['mean_tpot_s'] * 1e3:.2f}), "
+                      f"X {row.get('throughput_rps', nan):.3f} (meas {m.get('throughput_rps', nan):.3f}), "
+                      f"TTFT {row.get('mean_ttft_ms', nan):.1f} ms (meas {m.get('mean_ttft_s', nan) * 1e3:.1f}), "
+                      f"TPOT {row.get('mean_tpot_ms', nan):.2f} ms (meas {m.get('mean_tpot_s', nan) * 1e3:.2f}), "
                       f"wall {row['wall_s']:.0f} s", flush=True)
         finally:
             engine.engine_core.shutdown()

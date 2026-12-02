@@ -40,3 +40,13 @@ ServeCast's own by at most 5 points.
 | mean TPOT | 5.8 % |
 
 A run whose estimator does not certify its precision gets no verdict.
+
+## Amendment 1, 2026-12-02, approved by the researcher before the first complete run
+
+The first run stopped before serving any request. In simulated execution, vLLM's CPU platform refuses KV blocks whose
+size is not a multiple of 32 tokens (`vllm/platforms/cpu.py`, line 303 at the pull request's head), and the campaign's
+engine used blocks of 16. The run therefore uses 4,983 blocks of 32 tokens, 159,456 tokens, the smallest count of
+32-token blocks that holds the campaign's 159,440. ServeCast's own prediction for the cell is the same at either
+block size, because its model counts the KV capacity in tokens. In vLLM, a 32-token block can leave up to 16 more
+tokens unused per request, about 0.6 % of the cache at this load, below the saturation that starts at 162 clients.
+That effect cannot be measured on this platform. The pass mark is unchanged.

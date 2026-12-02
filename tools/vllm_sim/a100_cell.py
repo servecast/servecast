@@ -30,6 +30,8 @@ from servecast.profile import measurement as M
 
 LLM, TRACE, GPU, CLIENTS, SEED = "meta-llama/Meta-Llama-3-8B", "azure-conversation", "a100_sxm_40gb", 121, 0
 KV_BYTES_PER_TOKEN = 131_072  # Llama-3-8B in bf16: 2 x 32 layers x 8 KV heads x 128 x 2 bytes
+#: in simulated execution vLLM's CPU platform takes only KV blocks of a multiple of 32 tokens (amendment 1)
+CPU_BLOCK = 32
 #: written before the first run (prereg_a100_cell.md): ServeCast's own prediction for the cell, and the largest
 #: absolute error the simulator may have, ServeCast's own plus 5 points
 SERVECAST = {"throughput": 6.7324, "TTFT": 385.78, "TPOT": 74.21}
@@ -76,10 +78,10 @@ def main(out: Path) -> int:
                 return True
         return state["next"] >= len(ladder)
 
-    blocks = int(eng["num_gpu_blocks"])
-    args = sim.engine_args(Path("/tmp/a100_cell_steps.jsonl"), num_gpu_blocks_override=blocks,
-                           block_size=int(eng["block_size"]),
-                           kv_cache_memory_bytes=blocks * int(eng["block_size"]) * KV_BYTES_PER_TOKEN)
+    tokens = int(eng["num_gpu_blocks"]) * int(eng["block_size"])  # the campaign's KV capacity
+    blocks = -(-tokens // CPU_BLOCK)  # the fewest 32-token blocks that hold it
+    args = sim.engine_args(Path("/tmp/a100_cell_steps.jsonl"), num_gpu_blocks_override=blocks, block_size=CPU_BLOCK,
+                           kv_cache_memory_bytes=blocks * CPU_BLOCK * KV_BYTES_PER_TOKEN)
     started = time.perf_counter()
     engine = make_engine(args)
     print(f"engine started in {time.perf_counter() - started:.1f} s", flush=True)

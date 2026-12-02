@@ -1,5 +1,6 @@
-"""Closed-loop clients for vLLM's simulator at pull request 61506: each client sends a request, waits for its last
-token, thinks, and sends the next one, a new request with its own prompt.
+"""Closed-loop clients for vLLM's simulator at pull request 61506, served as ServeCast's closed-loop client serves a
+GPU: each client sends a request, waits for its last token, thinks, and sends the next one, a new request with its own
+prompt.
 
     docker run --rm --platform linux/amd64 -e TRITON_CPU_BACKEND=1 -e PYTHONPATH=/servecast/src \\
         -e TRITON_CACHE_DIR=/triton -v "$TRITON_CACHE:/triton" \\
@@ -8,7 +9,9 @@ token, thinks, and sends the next one, a new request with its own prompt.
 
 The simulator's own sessions grow one conversation turn after turn, so a closed loop of independent requests needs
 this driver. It follows the simulator's offline driver: a request enters the engine at the first step boundary after
-its arrival, and an idle engine's virtual clock jumps to the next arrival.
+its arrival, and an idle engine's virtual clock jumps to the next arrival. As in ServeCast's client
+(servecast.profile.closed_loop), every client sends its first request at once, a request's lengths are drawn when it
+is submitted, in submission order, and a client thinks after each completion.
 
 Run as a script, it checks itself on two cases whose times were written before the first run, from ServeCast's clock
 and two rules: a request arrives when its client's think time after the previous completion ends, and requests that
@@ -25,7 +28,7 @@ import math
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import accumulate
 from pathlib import Path
@@ -46,79 +49,96 @@ from servecast.model.population.v2026_10 import Beat
 MAX_STALLED_STEPS = 10_000
 
 
-@dataclass(frozen=True)
-class Job:
-    """One request of a client: the client thinks `think_s` seconds (after the start of the run for its first
-    request, after the previous request's last token otherwise), then sends `prompt_tokens` and asks for
-    `output_tokens`."""
-
-    prompt_tokens: int
-    output_tokens: int
-    think_s: float
-
-
 @dataclass
 class Record:
+    """One request: its place in submission order, its client, the think time before it, and its times in seconds of
+    the engine's clock from the start of the run."""
+
+    rid: int
     client: int
-    index: int
+    think_s: float
     arrival: float
     prompt_tokens: int
+    requested_tokens: int
     output_tokens: int = 0
     token_times: list[float] = field(default_factory=list)
     finish: float | None = None
 
 
-def prompt_ids(client: int, index: int, n: int) -> list[int]:
+def prompt_ids(rid: int, n: int) -> list[int]:
     """Token ids of a prompt, different for every request (prefix caching stays off)."""
-    base = 1 + (client * 7919 + index * 104_729) % 50_000
+    base = 1 + (rid * 104_729) % 50_000
     return [base + j for j in range(n)]
 
 
-def run_closed_loop(engine: Any, clients: Sequence[Sequence[Job]]) -> list[Record]:
-    """Serve every client's jobs in order on `engine` (from `make_engine()`); one record per request, by client and
-    index, with times in seconds of the engine's clock from the start of the run."""
+def run_closed_loop(engine: Any, n_clients: int, next_lengths: Callable[[], tuple[int, int] | None],
+                    think: Callable[[int], float], on_complete: Callable[[Record], bool] | None = None,
+                    on_submit: Callable[[Record], None] | None = None) -> list[Record]:
+    """Serve `n_clients` closed-loop clients on `engine` (from `make_engine()`). Every client sends its first request
+    at once; a request's (prompt, output) lengths come from `next_lengths()` when it is submitted, and a client stops
+    when it returns None; after a request's last token its client thinks `think(client)` seconds. `on_submit` sees
+    every submitted request; `on_complete` sees every completed one and stops the run by returning True, and the
+    requests still running are then aborted. Returns the records in submission order."""
     clock = engine_clock(engine)
     clock.horizon = math.inf
     t0 = clock.now()
-    pending = [(jobs[0].think_s, c, 0) for c, jobs in enumerate(clients) if jobs]
+    pending = [(0.0, c, 0.0) for c in range(n_clients)]  # (arrival, client, the think time before it)
     heapq.heapify(pending)
-    records: dict[str, Record] = {}
+    records: list[Record] = []
+    running: dict[str, Record] = {}
     stalled = 0
-    while pending or engine.has_unfinished_requests():
+    stop = False
+    t = 0.0
+    while not stop and (pending or running):
         now = clock.now()
         while pending and t0 + pending[0][0] <= now:
-            arrival, c, k = heapq.heappop(pending)
-            job = clients[c][k]
-            params = SamplingParams(max_tokens=job.output_tokens, ignore_eos=True, detokenize=False)
+            arrival, c, think_s = heapq.heappop(pending)
+            lengths = next_lengths()
+            if lengths is None:
+                continue
+            rec = Record(len(records), c, think_s, arrival, *lengths)
+            params = SamplingParams(max_tokens=rec.requested_tokens, ignore_eos=True, detokenize=False)
             params.output_kind = RequestOutputKind.DELTA
-            request_id = f"c{c}.{k}"
-            add_token_request(engine, request_id, prompt_ids(c, k, job.prompt_tokens), params)
-            records[request_id] = Record(c, k, arrival, job.prompt_tokens)
-        if not engine.has_unfinished_requests():
-            clock.sleep_until(t0 + pending[0][0])
+            request_id = f"r{rec.rid}"
+            add_token_request(engine, request_id, prompt_ids(rec.rid, rec.prompt_tokens), params)
+            records.append(rec)
+            running[request_id] = rec
+            if on_submit is not None:
+                on_submit(rec)
+        if not running:
+            if pending:
+                clock.sleep_until(t0 + pending[0][0])
             continue
         clock.horizon = t0 + pending[0][0] if pending else math.inf
         before = clock.now()
         outputs = engine.step()
         t = clock.now() - t0
         for out in outputs:
-            rec = records[out.request_id]
+            rec = running[out.request_id]
             n = sum(len(o.token_ids) for o in out.outputs)
             if n:
                 rec.output_tokens += n
                 rec.token_times.append(t)
-            if out.finished:
-                rec.finish = t
-                if rec.index + 1 < len(clients[rec.client]):
-                    nxt = clients[rec.client][rec.index + 1]
-                    heapq.heappush(pending, (t + nxt.think_s, rec.client, rec.index + 1))
+            if not out.finished:
+                continue
+            rec.finish = t
+            del running[out.request_id]
+            if stop:
+                continue
+            if on_complete is not None and on_complete(rec):
+                stop = True
+                continue
+            think_s = think(rec.client)
+            heapq.heappush(pending, (t + think_s, rec.client, think_s))
         if outputs or clock.now() != before:
             stalled = 0
         else:
             stalled += 1
             if stalled > MAX_STALLED_STEPS:
                 raise RuntimeError(f"no progress in {stalled} engine steps at {t:.6f} s")
-    return sorted(records.values(), key=lambda r: (r.client, r.index))
+    if running:
+        engine.abort_request(list(running))
+    return records
 
 
 # ---- the self-check -------------------------------------------------------------------------------------------------
@@ -140,10 +160,6 @@ def request_beats(prompts: Sequence[int], outputs: int) -> list[Beat]:
     return [pf(*((p, 0) for p in prompts))] + [dec(*(p + k for p in prompts)) for k in range(1, outputs)]
 
 
-#: case -> (each client's jobs, the expected token times of each request given ServeCast's clock)
-Expectation = Callable[[Callable[[Beat], float]], list[list[float]]]
-
-
 def one_client(seconds: Callable[[Beat], float]) -> list[list[float]]:
     first = list(accumulate(seconds(b) for b in request_beats([100], 5)))
     second = list(accumulate(seconds(b) for b in request_beats([50], 3)))
@@ -154,42 +170,55 @@ def one_client(seconds: Callable[[Beat], float]) -> list[list[float]]:
 def two_clients(seconds: Callable[[Beat], float]) -> list[list[float]]:
     rnd = list(accumulate(seconds(b) for b in request_beats([100, 100], 4)))
     arrival = rnd[-1] + 0.25
-    return [rnd, [arrival + s for s in rnd]] * 2
+    return [rnd, rnd, [arrival + s for s in rnd], [arrival + s for s in rnd]]
 
 
-CASES: dict[str, tuple[list[list[Job]], Expectation]] = {
-    "one client, two requests": ([[Job(100, 5, 0.0), Job(50, 3, 0.5)]], one_client),
-    "two clients in step": ([[Job(100, 4, 0.0), Job(100, 4, 0.25)]] * 2, two_clients),
+def stream(items: Iterable[tuple[int, int]]) -> Callable[[], tuple[int, int] | None]:
+    it = iter(items)
+    return lambda: next(it, None)
+
+
+#: case -> (clients, the lengths in submission order, the think time, the expected token times of each request in
+#: submission order given ServeCast's clock)
+CASES: dict[str, tuple[int, list[tuple[int, int]], float, Callable[[Callable[[Beat], float]], list[list[float]]]]] = {
+    "one client, two requests": (1, [(100, 5), (50, 3)], 0.5, one_client),
+    "two clients in step": (2, [(100, 4)] * 4, 0.25, two_clients),
 }
+
+
+def engine_args(log: Path, **overrides: Any) -> EngineArgs:
+    """The engine of these checks and of a paper cell: Llama-3-8B with ServeCast's A100 calibration."""
+    kw: dict[str, Any] = {
+        "model": MODEL, "skip_tokenizer_init": True, "max_model_len": 4096, "kv_cache_memory_bytes": 1 << 30,
+        "max_num_batched_tokens": 2048, "max_num_seqs": 512, "enable_prefix_caching": False,
+        "simulation_config": {"simulate_forward": True, "clock": "virtual", "timing": "servecast.vllm.TimingProvider",
+                              "timing_args": {"calibration": SV.DEFAULT_CALIBRATION}, "log_path": str(log)}}
+    return EngineArgs(**(kw | overrides))
 
 
 def main() -> int:
     log = Path("/tmp/closed_loop_steps.jsonl")
-    args = EngineArgs(
-        model=MODEL, skip_tokenizer_init=True, max_model_len=4096, kv_cache_memory_bytes=1 << 30,
-        max_num_batched_tokens=2048, max_num_seqs=512, enable_prefix_caching=False,
-        simulation_config={"simulate_forward": True, "clock": "virtual", "timing": "servecast.vllm.TimingProvider",
-                           "timing_args": {"calibration": SV.DEFAULT_CALIBRATION}, "log_path": str(log)})
     started = time.perf_counter()
-    engine = make_engine(args)
+    engine = make_engine(engine_args(log))
     print(f"engine started in {time.perf_counter() - started:.1f} s", flush=True)
     llm = SV.llm_of(SimpleNamespace(model=MODEL, hf_config=AutoConfig.from_pretrained(MODEL)))
     seconds = P.clock(P.load_calibration(SV.DEFAULT_CALIBRATION), llm)
     bad = 0
-    print(f"{'case':25s} {'req':>5s} {'tok':>3s} {'expected ms':>12s} {'simulated ms':>13s} {'diff us':>9s}")
+    print(f"{'case':25s} {'req':>4s} {'tok':>3s} {'expected ms':>12s} {'simulated ms':>13s} {'diff us':>9s}")
     try:
-        for name, (clients, expect) in CASES.items():
+        for name, (n_clients, lengths, think_s, expect) in CASES.items():
             started = time.perf_counter()
-            records = run_closed_loop(engine, clients)
+            records = run_closed_loop(engine, n_clients, stream(lengths), lambda _, z=think_s: z)
             for rec, want in zip(records, expect(seconds), strict=True):
-                if len(rec.token_times) != len(want):
-                    print(f"{name:25s} c{rec.client}.{rec.index}: {len(rec.token_times)} tokens, expected {len(want)}")
+                got = rec.token_times
+                if len(got) != len(want):
+                    print(f"{name:25s} r{rec.rid}: {len(got)} tokens, expected {len(want)}")
                     bad += 1
                     continue
-                for k, (w, g) in enumerate(zip(want, rec.token_times, strict=True)):
+                for k, (w, g) in enumerate(zip(want, got, strict=True)):
                     miss = abs(g - w) > TOLERANCE_S
                     bad += miss
-                    print(f"{name:25s} c{rec.client}.{rec.index} {k:3d} {w * 1e3:12.4f} {g * 1e3:13.4f} "
+                    print(f"{name:25s} {'r' + str(rec.rid):>4s} {k:3d} {w * 1e3:12.4f} {g * 1e3:13.4f} "
                           f"{(g - w) * 1e6:9.3f}" + ("  MISMATCH" if miss else ""))
             print(f"{name}: ran in {time.perf_counter() - started:.1f} s", flush=True)
     finally:

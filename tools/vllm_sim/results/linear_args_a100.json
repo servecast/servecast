@@ -1,0 +1,92 @@
+{
+ "deepseek-ai/deepseek-coder-1.3b-base": {
+  "timing_args": {
+   "fixed_us": 4056.924079667663,
+   "prefill_us_per_token": 16.78961453427273,
+   "decode_us_per_req": 7.417623915624988,
+   "decode_us_per_kv_token": 0.14630381614576235
+  },
+  "training_mape_pct": {
+   "decode": 4.578107189109282,
+   "mixed": 6.581575444194061,
+   "prefill": 11.63265151310014
+  },
+  "cells": 976,
+  "probe": "deepseek-coder-1.3b-base.json"
+ },
+ "deepseek-ai/deepseek-llm-7b-base": {
+  "timing_args": {
+   "fixed_us": 11118.032725132427,
+   "prefill_us_per_token": 60.733390008710714,
+   "decode_us_per_req": 22.242597047056194,
+   "decode_us_per_kv_token": 0.3675652609677909
+  },
+  "training_mape_pct": {
+   "decode": 1.9148093902406391,
+   "mixed": 3.7382004784994325,
+   "prefill": 16.670073579797684
+  },
+  "cells": 844,
+  "probe": "deepseek-llm-7b-base.json"
+ },
+ "meta-llama/Meta-Llama-3-8B": {
+  "timing_args": {
+   "fixed_us": 13089.57541152117,
+   "prefill_us_per_token": 71.38230750287573,
+   "decode_us_per_req": 45.3627201116585,
+   "decode_us_per_kv_token": 0.12692892485947468
+  },
+  "training_mape_pct": {
+   "decode": 3.1167059461067357,
+   "mixed": 6.7704412617391645,
+   "prefill": 14.547234262504812
+  },
+  "cells": 976,
+  "probe": "llama-3-8b.json"
+ },
+ "meta-llama/Llama-3.2-3B": {
+  "timing_args": {
+   "fixed_us": 7052.077589626386,
+   "prefill_us_per_token": 30.916953396181455,
+   "decode_us_per_req": 18.337298169861466,
+   "decode_us_per_kv_token": 0.09671708646636674
+  },
+  "training_mape_pct": {
+   "decode": 3.4125363357581167,
+   "mixed": 7.549009200760152,
+   "prefill": 14.401086632961887
+  },
+  "cells": 976,
+  "probe": "llama-3.2-3b.json"
+ },
+ "Qwen/Qwen2.5-3B": {
+  "timing_args": {
+   "fixed_us": 7391.883478420762,
+   "prefill_us_per_token": 33.86741633373496,
+   "decode_us_per_req": 17.051581679296437,
+   "decode_us_per_kv_token": 0.03696410630312984
+  },
+  "training_mape_pct": {
+   "decode": 2.820526563341364,
+   "mixed": 7.968134994939017,
+   "prefill": 17.25702492712378
+  },
+  "cells": 976,
+  "probe": "qwen2.5-3b.json"
+ },
+ "Qwen/Qwen2.5-7B": {
+  "timing_args": {
+   "fixed_us": 12083.8272653918,
+   "prefill_us_per_token": 66.35622479510006,
+   "decode_us_per_req": 31.677883880367872,
+   "decode_us_per_kv_token": 0.06532511549195066
+  },
+  "training_mape_pct": {
+   "decode": 2.248919173845795,
+   "mixed": 5.754589664280068,
+   "prefill": 17.60900172838624
+  },
+  "cells": 976,
+  "probe": "qwen2.5-7b.json"
+ }
+}

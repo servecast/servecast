@@ -31,3 +31,12 @@ reference only.
 
 The verdict waits until all 105 certified cells are scored. If a certified cell cannot be scored, the researcher
 decides what happens to it before any verdict.
+
+## Amendment 1, 2026-12-02, decided by the researcher after 8 of the 108 cells had run
+
+The reference changes from ServeCast's own predictions to the paper's, which come from cost law 2026-10 calibrated
+on each LLM and are recorded in each campaign (`predicted`). ServeCast's own predictions run cost law c62ebe75
+through its population model, which the researcher judges a poor baseline for this law. The rule keeps its form. For
+each metric, the simulator's mean absolute percentage error over the scored cells may exceed the paper's on the same
+cells by at most 5 points. A cell is scored when its measurement is certified and the simulator converged. The
+comparison with ServeCast's own predictions is still reported.

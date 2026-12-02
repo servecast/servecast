@@ -1,0 +1,85 @@
+{
+ "point": {
+  "load": {
+   "concurrency": 121,
+   "think_time_ms": 1000.0
+  },
+  "summary": {
+   "mean_ttft_ms": 384.1466795596747,
+   "p95_ttft_ms": 770.8243873302986,
+   "mean_tpot_ms": 73.98674806939155,
+   "p95_tpot_ms": 85.58533988909721,
+   "output_throughput_tok_s": 1515.6112572830018,
+   "request_throughput_rps": 6.768869630345593,
+   "num_ttft_samples": 29438,
+   "num_tpot_samples": 29438,
+   "duration_ms": 4349027.475433444,
+   "wall_time_ms": 4358785.9263878735,
+   "ci95": {
+    "mean_ttft_ms": {
+     "low": 351.8979393496311,
+     "high": 416.4839120363399
+    },
+    "mean_tpot_ms": {
+     "low": 73.53092995482982,
+     "high": 74.44519960477969
+    },
+    "request_throughput_rps": {
+     "low": 6.725335668955165,
+     "high": 6.814195385146074
+    },
+    "p95_ttft_ms": {
+     "low": 738.138428579903,
+     "high": 807.6758059044581
+    },
+    "p95_tpot_ms": {
+     "low": 84.80747351973912,
+     "high": 86.41014693962919
+    }
+   }
+  },
+  "converged": true,
+  "stop_reason": "converged",
+  "diagnostics": {
+   "warmup_discarded": 5,
+   "requests_served": 29559,
+   "requests_aborted": 115,
+   "little_residual": -0.000827803857369025
+  },
+  "measured_clock_mhz": null,
+  "kv_blocks": 4983,
+  "kv_blocks_computed": null
+ },
+ "comparison": [
+  {
+   "metric": "throughput",
+   "measured": 6.755771085865658,
+   "servecast": 6.7324,
+   "simulated": 6.768869630345593,
+   "servecast_err_pct": -0.345942536664015,
+   "simulated_err_pct": 0.1938867423637223,
+   "limit_pct": 5.3,
+   "within": true
+  },
+  {
+   "metric": "TTFT",
+   "measured": 346.31188190827675,
+   "servecast": 385.78,
+   "simulated": 384.1466795596747,
+   "servecast_err_pct": 11.396697645556571,
+   "simulated_err_pct": 10.925064841240058,
+   "limit_pct": 16.4,
+   "within": true
+  },
+  {
+   "metric": "TPOT",
+   "measured": 74.77103047512045,
+   "servecast": 74.21,
+   "simulated": 73.98674806939155,
+   "servecast_err_pct": -0.7503313403004923,
+   "simulated_err_pct": -1.048912126455,
+   "limit_pct": 5.8,
+   "within": true
+  }
+ ]
+}

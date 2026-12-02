@@ -1,8 +1,12 @@
 """The A100 block of the arXiv Tables 4, 13 and 14 (TTFT, throughput and TPOT under transfer), with a row for
-ServeCast's plug-in in vLLM's simulator. Each entry is the MAPE averaged first over a trace's client populations,
-then across the three traces, over the cells the paper evaluates, as the paper computes it. Runs without vLLM.
+ServeCast's plug-in in vLLM's simulator and, given a second file, one for the simulator's own linear provider fitted on
+each target LLM. Each entry is the MAPE averaged first over a trace's client populations, then across the three
+traces, over the cells the paper evaluates, as the paper computes it. Runs without vLLM.
 
-    python tools/vllm_sim/table4_a100.py tools/vllm_sim/results/a100_all.jsonl
+    python tools/vllm_sim/table4_a100.py tools/vllm_sim/results/a100_all.jsonl \\
+        tools/vllm_sim/results/linear_a100_all.jsonl
+
+The second file, the linear provider's run, is optional.
 
 A target whose three traces are not all simulated yet shows its partial value and the number of traces done; a "*"
 marks an entry that leaves out a cell where the simulator did not converge within its 30-minute cap.
@@ -28,22 +32,33 @@ METRICS = {"TTFT (Table 4)": ("mean_ttft_ms", "mean_ttft_s", 1e3),
            "TPOT (Table 14)": ("mean_tpot_ms", "mean_tpot_s", 1e3)}
 
 Pred = Callable[[dict[str, Any], dict[str, Any]], float | None]
+Sim = dict[tuple[str, str, int], dict[str, Any]]
+#: the row label of each simulator results file, in the order they are given
+RUNS = ("ServeCast plug-in in vLLM", "vLLM linear, target-fitted")
 
 
 def ape(pred: float, meas: float) -> float:
     return 100.0 * abs(pred - meas) / meas
 
 
-def entry(campaigns: list[dict[str, Any]], sim: dict[tuple[str, str, int], dict[str, Any]], target: str,
-          pred: Pred, simulated: bool) -> tuple[float | None, int, int]:
-    """(MAPE, traces with a value, cells left out because the simulator did not converge)."""
+def load(path: Path) -> Sim:
+    sim: Sim = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        sim[(r["llm"], r["trace"], int(r["concurrency"]))] = r
+    return sim
+
+
+def entry(campaigns: list[dict[str, Any]], sim: Sim | None, target: str, pred: Pred) -> tuple[float | None, int, int]:
+    """(MAPE, traces with a value, cells left out because the simulator did not converge); `sim` None for the
+    paper's row, which has every cell."""
     traces: list[float] = []
     missing = 0
     for c in campaigns:
         if c["llm"] != target:
             continue
         evaluated = [x for x in c["cells"] if x.get("evaluated")]
-        if simulated and any((c["llm"], c["trace"], x["concurrency"]) not in sim for x in evaluated):
+        if sim is not None and any((c["llm"], c["trace"], x["concurrency"]) not in sim for x in evaluated):
             continue
         values = [v for v in (pred(c, x) for x in evaluated) if v is not None]
         missing += len(evaluated) - len(values)
@@ -52,27 +67,29 @@ def entry(campaigns: list[dict[str, Any]], sim: dict[tuple[str, str, int], dict[
     return (sum(traces) / len(traces) if traces else None), len(traces), missing
 
 
-def main(sim_path: Path) -> int:
+def simulated(sim: Sim, ours: str, field: str, scale: float) -> Pred:
+    def pred(c: dict[str, Any], x: dict[str, Any]) -> float | None:
+        r = sim.get((c["llm"], c["trace"], x["concurrency"]))
+        return ape(r[ours], x["measured"][field] * scale) if r and r.get("converged") else None
+    return pred
+
+
+def main(paths: list[Path]) -> int:
+    if not 1 <= len(paths) <= len(RUNS):
+        raise SystemExit("usage: table4_a100.py PLUGIN_JSONL [LINEAR_JSONL]")
     campaigns = [c for c in D.campaigns() if c["gpu"] == GPU]
-    sim = {}
-    for line in sim_path.read_text(encoding="utf-8").splitlines():
-        r = json.loads(line)
-        sim[(r["llm"], r["trace"], int(r["concurrency"]))] = r
+    sims = [load(p) for p in paths]
     for title, (ours, field, scale) in METRICS.items():
         def transferred(c: dict[str, Any], x: dict[str, Any], f: str = field) -> float:
             others = [s for s in x["predicted"] if s != c["llm"]]
             return sum(ape(x["predicted"][s][f], x["measured"][f]) for s in others) / len(others)
 
-        def plug(c: dict[str, Any], x: dict[str, Any], f: str = field, o: str = ours, k: float = scale
-                 ) -> float | None:
-            r = sim.get((c["llm"], c["trace"], x["concurrency"]))
-            return ape(r[o], x["measured"][f] * k) if r and r.get("converged") else None
-
+        rows: list[tuple[str, Pred, Sim | None]] = [("ServeCast, transferred", transferred, None)]
+        rows += [(label, simulated(sim, ours, field, scale), sim) for label, sim in zip(RUNS, sims, strict=False)]
         print(f"\nA100, {title}, MAPE %")
         print(f"{'':28s}" + "".join(f"{n:>15s}" for n in NAMES) + f"{'Mean':>9s}")
-        for label, fn, simulated in (("ServeCast, transferred", transferred, False),
-                                     ("ServeCast plug-in in vLLM", plug, True)):
-            vals = [entry(campaigns, sim, t, fn, simulated) for t in ORDER]
+        for label, fn, sim in rows:
+            vals = [entry(campaigns, sim, t, fn) for t in ORDER]
             out = ""
             for v, k, miss in vals:
                 star = "*" if miss else " "
@@ -85,4 +102,4 @@ def main(sim_path: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1])))
+    sys.exit(main([Path(p) for p in sys.argv[1:]]))

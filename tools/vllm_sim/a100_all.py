@@ -7,6 +7,10 @@ as ServeCast's measurement client serves and summarizes a GPU (as a100_cell.py d
         -v "$HF_CACHE:/hf" -e HF_HOME=/hf --entrypoint python3 \\
         servecast-vllm-sim:pr61506-a772dcc-amd64 /servecast/tools/vllm_sim/a100_all.py /out/a100_all.jsonl
 
+With --linear ARGS the simulator's own `linear` provider times the steps instead, with each LLM's arguments from the
+file fit_linear.py writes (prereg_linear_a100.md); nothing else changes. --llm NAME, repeatable, runs only those LLMs,
+so that two containers can share the cells.
+
 One JSON line per cell, written when the cell ends; a cell already in the file is skipped, so a stopped run resumes.
 One engine serves each campaign's six loads. A cell whose run exceeds WALL_CAP_S of wall time stops at its next
 completion and is reported as not converged.
@@ -14,6 +18,7 @@ completion and is reported as not converged.
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import sys
@@ -103,13 +108,25 @@ def serve_cell(engine: Any, campaign: dict[str, Any], cell: dict[str, Any], bloc
                   "requests_served": point["diagnostics"]["requests_served"], "simulated_s": end}
 
 
-def main(out: Path) -> int:
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("out", type=Path, help="the JSON-lines file of results, appended to")
+    ap.add_argument("--linear", type=Path, help="time with vLLM's linear provider, each LLM's arguments from this file")
+    ap.add_argument("--llm", action="append", help="run only this LLM (repeatable)")
+    a = ap.parse_args(argv)
+    out: Path = a.out
+    fitted = json.loads(a.linear.read_text(encoding="utf-8")) if a.linear else None
     done = set()
     if out.is_file():
         for line in out.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             done.add((r["llm"], r["trace"], r["concurrency"]))
     campaigns = sorted((c for c in D.campaigns() if c["gpu"] == GPU), key=lambda c: (c["llm"], c["trace"]))
+    if a.llm:
+        unknown = set(a.llm) - {c["llm"] for c in campaigns}
+        if unknown:
+            raise SystemExit(f"no A100 campaign for {sorted(unknown)}")
+        campaigns = [c for c in campaigns if c["llm"] in a.llm]
     for campaign in campaigns:
         todo = [x for x in campaign["cells"] if (campaign["llm"], campaign["trace"], x["concurrency"]) not in done]
         if not todo:
@@ -120,9 +137,13 @@ def main(out: Path) -> int:
         if dataclasses.replace(spec, name=llm) != geometry.KNOWN[llm]:
             raise SystemExit(f"{repo}'s config.json does not have the numbers of ServeCast's {llm}")
         blocks = -(-int(pr["kv_blocks"]) * int(pr["block_size"]) // CPU_BLOCK)
+        if fitted is None:
+            timing = {"timing": "servecast.vllm.TimingProvider",
+                      "timing_args": {"calibration": SV.DEFAULT_CALIBRATION}}
+        else:
+            timing = {"timing": "linear", "timing_args": fitted[llm]["timing_args"]}
         # no step log: about 18 KB a step, a gigabyte a cell, and the pricing of every step was checked already
-        no_log = {"simulate_forward": True, "clock": "virtual", "timing": "servecast.vllm.TimingProvider",
-                  "timing_args": {"calibration": SV.DEFAULT_CALIBRATION}}
+        no_log = {"simulate_forward": True, "clock": "virtual", **timing}
         args = sim.engine_args(Path("/dev/null"), simulation_config=no_log, model=repo,
                                num_gpu_blocks_override=blocks, block_size=CPU_BLOCK, max_model_len=CONTEXT,
                                kv_cache_memory_bytes=blocks * CPU_BLOCK * spec.kv_bytes_per_token,
@@ -131,10 +152,10 @@ def main(out: Path) -> int:
         started = time.perf_counter()
         engine = make_engine(args)
         print(f"== {llm} {campaign['trace']}: engine started in {time.perf_counter() - started:.0f} s, "
-              f"{blocks} blocks of {CPU_BLOCK}", flush=True)
+              f"{blocks} blocks of {CPU_BLOCK}, timing {timing['timing']}", flush=True)
         try:
             for cell in todo:
-                row = serve_cell(engine, campaign, cell, blocks)
+                row = serve_cell(engine, campaign, cell, blocks) | {"timing": timing["timing"]}
                 with out.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 m = cell.get("measured") or {}  # a cell the paper never measured has no record
@@ -151,4 +172,4 @@ def main(out: Path) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1])))
+    sys.exit(main(sys.argv[1:]))

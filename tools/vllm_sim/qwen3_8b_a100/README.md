@@ -23,20 +23,21 @@ The sweep example's commands, at six request rates. The rates are the loads of t
 400 requests sent at once, which is also how `--slo` brackets its search.
 
 ```bash
-SERVE='vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens 2048'
+SERVE='vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens 2048 --kv-cache-memory-bytes 17179869184'
 BENCH='vllm bench serve --model Qwen/Qwen3-8B --dataset-name random --random-input-len 1024 --random-output-len 256 --num-prompts 400 --ignore-eos'
 ```
 
 The two limits are vLLM's own defaults for `vllm serve` on an A100 (`vllm/engine/arg_utils.py:2993-3000`). They are
 written out because on a CPU the defaults are 2048 tokens and 128 sequences (`:3023-3031`), and the simulated server
-has to match the real one.
+has to match the real one. The KV cache is set the same way on both servers, so that they hold the same tokens by
+construction. 16 GiB is 116,508 tokens of Qwen3-8B (147,456 bytes each) and fits beside its 16.4 GB of weights on the
+40 GB card.
 
 ## Steps, one at a time
 
 1. **Saturation, on the GPU.** One run with every request sent at once, through `vllm bench sweep serve` with
    `saturation.json`, `[{"_benchmark_name": "saturation", "request_rate": "inf"}]`, and `--num-runs 1`. It gives the
-   saturated request throughput, hence the six rates of `rates.json`, and the KV cache size the server logs at
-   start-up, which the simulated server takes as `--kv-cache-memory-bytes`.
+   saturated request throughput, hence the six rates of `rates.json`.
 
 2. **The real sweep, recorded.** Three runs per rate, the default of `vllm bench sweep serve`, with the server
    writing its step log as the pull request's docs show.
@@ -53,12 +54,12 @@ has to match the real one.
 
    ```bash
    vllm bench sweep simulate \
-       --serve-cmd "$SERVE --kv-cache-memory-bytes $KV" --bench-cmd "$BENCH" --bench-params rates.json \
+       --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params rates.json \
        --simulation-config '{"timing": "servecast.vllm.TimingProvider", "timing_args": {"calibration": "a100_sxm_40gb/c62ebe75"}}' \
        --output-dir results/sim --experiment-name servecast
 
    vllm bench sweep simulate \
-       --serve-cmd "$SERVE --kv-cache-memory-bytes $KV" --bench-cmd "$BENCH" --bench-params rates.json \
+       --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params rates.json \
        --simulation-config '{"timing": "replay", "timing_args": {"path": "steps.jsonl"}}' \
        --output-dir results/sim --experiment-name replay
    ```

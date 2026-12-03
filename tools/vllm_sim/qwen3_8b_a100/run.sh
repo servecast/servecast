@@ -13,7 +13,7 @@
 # Environment:
 #   CLOCK=locked1200|default  the real sweep a run belongs to; its files live in $OUT/$CLOCK (required)
 #   OUT=<dir>                 where results go (default: results/ beside this script)
-#   KV_BYTES=<n>              simulate: the real server's KV cache in bytes, from its start-up log
+#   KV_BYTES=<n>              the KV cache in bytes, the same for the real and the simulated server (default 16 GiB)
 #   FRONTEND_MS=<ms>          simulate: --frontend-latency-ms (default 0)
 #   SERVECAST_SPEC=<spec>     install: what pip installs as ServeCast, a wheel path or a git URL
 #   VENV=<dir>, VLLM_SRC=<dir>  install: the environment and the vLLM checkout (default: in $HOME)
@@ -37,7 +37,11 @@ VENV="${VENV:-$HOME/venv-pr61506}"
 VLLM_SRC="${VLLM_SRC:-$HOME/vllm-pr61506}"
 # vLLM's own defaults for `vllm serve` on an A100 (vllm/engine/arg_utils.py:2993-3000 at a772dcc), written out because
 # a CPU's are 128 sequences (:3023-3031) and the simulated server has to match the real one
-SERVE="vllm serve $MODEL --max-num-seqs 256 --max-num-batched-tokens 2048"
+# and the KV cache given to both servers alike, so that they hold the same tokens by construction. 16 GiB is 116,508
+# tokens of Qwen3-8B (147,456 bytes each) and fits beside its 16.4 GB of weights on the 40 GB card
+KV_BYTES="${KV_BYTES:-17179869184}"
+[[ "$KV_BYTES" =~ ^[0-9]+$ ]] || { echo "run.sh: KV_BYTES must be a number of bytes" >&2; exit 2; }
+SERVE="vllm serve $MODEL --max-num-seqs 256 --max-num-batched-tokens 2048 --kv-cache-memory-bytes $KV_BYTES"
 BENCH="vllm bench serve --model $MODEL --dataset-name random --random-input-len 1024 --random-output-len 256"
 BENCH="$BENCH --num-prompts 400 --ignore-eos"
 # the loads of pull request 61506's sensitivity table, as fractions of the saturated throughput
@@ -155,7 +159,6 @@ cmd_simulate() {  # simulate <servecast|replay>
     need_vllm
     local provider="${1:-}" fe="${FRONTEND_MS:-0}" config name
     [[ -f "$DIR/rates.json" ]] || die "$DIR/rates.json is missing: the simulated sweep takes the real sweep's rates"
-    [[ "${KV_BYTES:-}" =~ ^[0-9]+$ ]] || die "set KV_BYTES to the real server's KV cache in bytes, from its start-up log"
     case "$provider" in
         servecast)
             python3 -c 'import servecast.vllm' 2>/dev/null \
@@ -171,7 +174,7 @@ cmd_simulate() {  # simulate <servecast|replay>
     esac
     name="sim-$provider"
     if [[ "$fe" != 0 ]]; then name="$name-frontend-${fe}ms"; fi
-    sweep simulate "$name" --serve-cmd "$SERVE --kv-cache-memory-bytes $KV_BYTES" --bench-cmd "$BENCH" \
+    sweep simulate "$name" --serve-cmd "$SERVE" --bench-cmd "$BENCH" \
         --bench-params "$DIR/rates.json" --simulation-config "$config" --frontend-latency-ms "$fe"
 }
 

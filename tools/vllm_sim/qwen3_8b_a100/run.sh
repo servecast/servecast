@@ -93,9 +93,11 @@ cmd_install() {
         run git -C "$VLLM_SRC" checkout -q FETCH_HEAD
     fi
     [[ -x "$VENV/bin/python" ]] || run uv venv -q --python 3.12 "$VENV"
+    # [bench] is vLLM's own extra for `vllm bench` (pandas, matplotlib, seaborn, datasets, scipy, plotly); without it
+    # `vllm bench sweep` runs the benchmarks and then fails writing its summary (it did on the GPU host, 2026-12-03)
     run env VLLM_USE_PRECOMPILED=1 VLLM_PRECOMPILED_WHEEL_COMMIT="$WHEEL_COMMIT" \
         VLLM_PRECOMPILED_WHEEL_VARIANT="$WHEEL_VARIANT" \
-        uv pip install --python "$VENV/bin/python" --torch-backend "$WHEEL_VARIANT" --editable "$VLLM_SRC"
+        uv pip install --python "$VENV/bin/python" --torch-backend "$WHEEL_VARIANT" --editable "$VLLM_SRC[bench]"
     run uv pip install --python "$VENV/bin/python" "$SERVECAST_SPEC"
     run uv pip check --python "$VENV/bin/python"
 }
@@ -114,6 +116,7 @@ cmd_preflight() {
     check "one A100-SXM4-40GB" bash -c 'n=$(nvidia-smi --query-gpu=name --format=csv,noheader); echo "$n"; [[ "$n" == *"A100-SXM4-40GB"* ]] && (( $(wc -l <<< "$n") == 1 ))'
     check "driver for CUDA 13 (the cu130 build)" bash -c 'v=$(nvidia-smi | grep -o "CUDA Version: [0-9.]*"); echo "$v"; [[ "${v##*: }" == 1[3-9]* ]]'
     check "vLLM from the PR at a772dcc" "$py" -c 'import vllm; v = vllm.__version__; print(v); assert "a772dcc" in v'
+    check "vLLM's bench extra (vllm bench sweep)" "$py" -c 'import pandas, matplotlib, seaborn, datasets, plotly; print("pandas", pandas.__version__)'
     check "torch sees the GPU" "$py" -c 'import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available()'
     check "ServeCast's provider importable" "$py" -c 'import servecast.vllm as s; print(s.__file__)'
     check "40 GiB free for weights and results" bash -c 'k=$(df -Pk "$HOME" | awk "NR==2 {print \$4}"); echo "$((k / 1048576)) GiB free"; (( k > 40 * 1048576 ))'

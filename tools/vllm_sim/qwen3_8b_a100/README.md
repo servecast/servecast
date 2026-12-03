@@ -81,5 +81,6 @@ construction. 16 GiB is 116,508 tokens of Qwen3-8B (147,456 bytes each) and fits
 - **Where the simulated sweeps run.** On the GPU host right after the real sweeps, as the pull request did, and on the
   Mac in the CPU image, with no GPU. The two must give the same numbers.
 - **vLLM on the GPU host.** A rented A100-SXM4-40GB (root, so the clock can be locked), with the pull request's
-  branch over vLLM's precompiled binaries (`VLLM_USE_PRECOMPILED=1`). The pull request changes 43 files, all Python,
-  so the binaries should match; that is checked on the box before any measured run.
+  branch over vLLM's precompiled binaries (`VLLM_USE_PRECOMPILED=1`) and with vLLM's own `bench` extra, which
+  `vllm bench sweep` needs to write its summaries. The pull request changes 43 files, all Python, so the binaries
+  should match; that is checked on the box before any measured run.

@@ -52,6 +52,13 @@ on that grid instead of the datasheet bandwidth, the KV-cache read has its own f
 cost is dropped. It is calibrated once per GPU, on synthetic models, and predicts an LLM that was never profiled, from
 its `config.json`.
 
+The law `a99bb98f`, titled `staircase` (released 2026-12), prices each matrix multiplication on its own. Its
+arithmetic time counts the tiles cuBLAS runs and the waves of them over the GPU's SMs, so a beat's time steps up
+where vLLM pads the batch to its next CUDA-graph size, as the measured time does. Beats that only decode and beats
+with prefill chunks have their own fixed and per-token costs. The law is calibrated once per GPU, on synthetic
+models at a locked clock, and holds at that clock. It is the default of the vLLM plug-in, and only its name selects
+it, never a `versions` month.
+
 ## Calibration
 
 A calibration file has three sections. `law` names the cost law and gives its fitted coefficients. `conditions` says

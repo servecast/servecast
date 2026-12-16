@@ -19,6 +19,9 @@ calibrations of the law of
 [the paper](cite.md), `d9cbf1d3`, cover the A100-SXM4-40GB, the H100 SXM and the RTX 3090 Ti for the six LLMs of the
 paper.
 
+The staircase law, `a99bb98f`, is calibrated for the A100-SXM4-40GB with its SM clock locked at 1200 MHz, on 11
+synthetic models with 4 to 32 layers and widths from 2048 to 8192.
+
 ## Not modelled
 
 | what | why |

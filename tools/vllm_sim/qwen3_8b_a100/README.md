@@ -1,7 +1,9 @@
 # Qwen3-8B on an A100-SXM4-40GB, scored the way vLLM pull request 61506 scores a timing model
 
-2026-12-03. Nothing has run on a GPU yet. On a CPU, vLLM's `--dry-run` accepts every command of `run.sh`, and one
-simulated rate with ServeCast's provider ran in the CPU image, with ServeCast installed from its wheel.
+The real sweeps ran on a rented A100-SXM4-40GB on 2026-12-03. `results/locked1200` holds the sweep with the SM
+clock locked at 1200 MHz and the simulated sweeps scored against it. Its arms named `servecast-c62ebe75` priced the
+steps with the law `c62ebe75`, the plug-in's default on that day; the plug-in now uses the staircase law. vLLM's
+date stamps in these files are cut to the day, since the repository's privacy check refuses run timestamps.
 
 The pull request validates a timing model by running the same `vllm bench sweep` files twice, once on the real GPU and
 once with `vllm bench sweep simulate`, and comparing the two metric by metric. Its reference is `replay`, which plays
@@ -10,7 +12,7 @@ own commands and no other code.
 
 ## What is simulated
 
-- An A100-SXM4-40GB with its SM clock locked at 1200 MHz, the clock of the calibration `a100_sxm_40gb/c62ebe75`.
+- An A100-SXM4-40GB with its SM clock locked at 1200 MHz, the clock both A100 calibrations were made at.
 - vLLM built from the pull request's head, `a772dcc`, on one GPU, with vLLM's defaults.
 - Qwen3-8B, the model of the pull request's validation and of the sweep example in `docs/benchmarking/sweeps.md`. It
   is not one of the six LLMs the calibration was checked on. Its geometry (36 layers, width 4096, FFN ratio 3.0, 8 KV

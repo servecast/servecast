@@ -15,6 +15,7 @@
 #   OUT=<dir>                 where results go (default: results/ beside this script)
 #   KV_BYTES=<n>              the KV cache in bytes, the same for the real and the simulated server (default 16 GiB)
 #   FRONTEND_MS=<ms>          simulate: --frontend-latency-ms (default 0)
+#   CALIBRATION=<name>        simulate servecast: the calibration (default a100_sxm_40gb/staircase); it names the arm
 #   SERVECAST_SPEC=<spec>     install: what pip installs as ServeCast, a wheel path or a git URL
 #   VENV=<dir>, VLLM_SRC=<dir>  install: the environment and the vLLM checkout (default: in $HOME)
 #   DRY_RUN=1                 print the commands and start nothing (vLLM's --dry-run for the sweeps)
@@ -24,7 +25,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODEL="Qwen/Qwen3-8B"
-CALIBRATION="a100_sxm_40gb/c62ebe75"
+CALIBRATION="${CALIBRATION:-a100_sxm_40gb/staircase}"   # the plug-in's default; the 12-03 arms used a100_sxm_40gb/c62ebe75
 VLLM_REPO="https://github.com/lucifer1004/vllm.git"
 VLLM_COMMIT="a772dcc2fc59a838d5ec3f3f56b9588aa0929d98"
 # vLLM publishes no CUDA build of the main commit the PR merged (2b85d9cb). The nearest one, 3 commits older, exists
@@ -176,6 +177,7 @@ cmd_simulate() {  # simulate <servecast|replay>
         *) die "simulate takes servecast or replay" ;;
     esac
     name="sim-$provider"
+    if [[ "$provider" == servecast ]]; then name="$name-${CALIBRATION##*/}"; fi
     if [[ "$fe" != 0 ]]; then name="$name-frontend-${fe}ms"; fi
     sweep simulate "$name" --serve-cmd "$SERVE" --bench-cmd "$BENCH" \
         --bench-params "$DIR/rates.json" --simulation-config "$config" --frontend-latency-ms "$fe"

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -299,6 +299,36 @@ class Gemm(Output):
     flags: list[str] = Field(description="Why the grid cannot calibrate the law, each a sentence.")
 
 
+#: a GEMM timed alone: its kind, the weight's n and k, the rows m, the median time in microseconds, the tile along n
+#: and along m and the split-K parts cuBLAS ran it with, and whether its shape is held out of the fit
+TimedGemmRow = tuple[str, int, int, int, float, int, int, int, bool]
+#: a decode-only step: the model, its design family, the decoding requests, their contexts summed, the GPU time in ms
+DecodeStepRow = tuple[str, str, int, float, float]
+#: a step with one prefill chunk: the model, the family, the chunk's tokens, the tokens computed before it, the
+#: decoding requests, their contexts summed and the GPU time in ms
+MixedStepRow = tuple[str, str, int, int, int, float, float]
+
+
+class StepModel(Part):
+    llm: str = Field(description="The synthetic model (synthetic/<arch>-l<L>-d<D>-f<F>-h<H>-kv<KV>-hd<head size>).")
+    n_layers: int = Field(gt=0)
+    d_model: int = Field(gt=0)
+    d_ff: int = Field(gt=0)
+    n_heads: int = Field(gt=0, description="Query heads.")
+    h_kv: int = Field(gt=0, description="KV heads.")
+    head_dim: int = Field(gt=0)
+    vocab: int = Field(gt=0)
+    capture_sizes: list[int] = Field(min_length=1, description="The CUDA-graph sizes its engine captured.")
+
+
+class StepProbes(Part):
+    models: dict[str, StepModel] = Field(min_length=1, description="The synthetic models, by the key the rows use.")
+    gemm_graph: list[TimedGemmRow] = Field(min_length=1, description="GEMMs at rows within the CUDA-graph sizes.")
+    gemm_eager: list[TimedGemmRow] = Field(min_length=1, description="GEMMs at rows above them.")
+    decode: list[DecodeStepRow] = Field(min_length=1, description="Decode-only steps.")
+    mixed: list[MixedStepRow] = Field(min_length=1, description="Steps with one prefill chunk.")
+
+
 class ProfilingData(Output):
     """profiling data: what a cost law's calibration is fitted on. A per-LLM law has the probe cells of one LLM; a
     per-GPU law has the probe cells of synthetic models and a grid of synthetic layers."""
@@ -313,13 +343,16 @@ class ProfilingData(Output):
     cells: list[ProbeCell] | None = Field(None, description="A per-LLM law: its probe cells.")
     models: list[ProbedModel] | None = Field(None, description="A per-GPU law: the synthetic models probed.")
     gemm_grid: GemmGrid | None = Field(None, description="A per-GPU law: the grid of synthetic layers timed.")
+    steps: StepProbes | None = Field(None, description="A per-GPU law priced GEMM by GEMM: its GEMMs timed alone and "
+                                                       "the synthetic models' steps.")
 
     @model_validator(mode="after")
     def _one_kind(self) -> ProfilingData:
-        per_llm = self.llm is not None and self.cells is not None
-        per_gpu = self.models is not None and self.gemm_grid is not None
-        if per_llm == per_gpu:
-            raise ValueError("give either llm and cells (a per-LLM law) or models and gemm_grid (a per-GPU law)")
+        kinds = [self.llm is not None and self.cells is not None,
+                 self.models is not None and self.gemm_grid is not None, self.steps is not None]
+        if sum(kinds) != 1:
+            raise ValueError("give either llm and cells (a per-LLM law), models and gemm_grid (a per-GPU law), or "
+                             "steps (a per-GPU law priced GEMM by GEMM)")
         return self
 
 
@@ -343,6 +376,17 @@ class EtaCGrid(Part):
     curve: EtaCCurve | None = None
 
 
+#: one timed GEMM shape: [rows m, weight n, weight k, tile along n, tile along m, split-K parts]
+TileRow = Annotated[list[Annotated[int, Field(gt=0)]], Field(min_length=6, max_length=6)]
+
+
+class GemmTiles(Part):
+    sms: int = Field(gt=0, description="The GPU's streaming multiprocessors the tiles are spread over.")
+    graph: list[TileRow] = Field(min_length=1, description="The timed shapes inside a CUDA graph, with the tile and "
+                                                           "split-K cuBLAS ran each one with.")
+    eager: list[TileRow] = Field(min_length=1, description="The timed shapes above the largest captured size.")
+
+
 class CalibratedLaw(Part):
     cost_law: str = Field(pattern=COMPONENT_NAME, description="The cost law, by name (servecast list laws); its "
                                                               "calibration procedure is part of its entry.")
@@ -350,6 +394,7 @@ class CalibratedLaw(Part):
                                                                    "law's order; components.json gives their "
                                                                    "units.")
     eta_c_grid: EtaCGrid | None = Field(None, description="A per-GPU law reads each LLM's eta_c off this grid.")
+    gemm_tiles: GemmTiles | None = Field(None, description="A law that prices each GEMM in its tiles reads them here.")
 
 
 class GpuSpec(Part):
@@ -484,6 +529,8 @@ class LawCalibration(Part):
 
 
 class ComponentEntry(Part):
+    title: str | None = Field(None, pattern=r"^[a-z][a-z0-9-]*$", description="A word for it, printed beside the "
+                                                                             "name, which stays its identity.")
     summary: str = Field(description="One sentence, printed beside the name.")
     released: str = Field(pattern=COMPONENT_RELEASE, description="The month it was released (2026-11; 2026-11b for a "
                                                                  "second entry that month). `versions: <month>` "
@@ -495,6 +542,8 @@ class ComponentEntry(Part):
     paper: str | None = Field(None, description="Where the paper describes it.")
     paper_symbols: dict[str, str] = Field(default_factory=dict, description="Its parameters' names in the paper.")
     code: list[str] = Field(min_length=1, description="The modules that implement it.")
+    by_month: bool = Field(True, description="Whether `versions: <month>` selects it. An entry reached by its name "
+                                             "only is not selected by any month and does not move the newest one.")
 
 
 class CostLawEntry(ComponentEntry):

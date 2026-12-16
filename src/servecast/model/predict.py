@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -73,9 +73,10 @@ def load_workload_law(trace_or_path: str) -> dict[str, Any]:
     return doc
 
 
-def clock(calibration: Mapping[str, Any], llm: Geometry) -> Callable[[Any], float]:
+def clock(calibration: Mapping[str, Any], llm: Geometry, *,
+          capture_sizes: Sequence[int] | None = None) -> Callable[[Any], float]:
     """The beat clock of `calibration` (servecast-calibration/2) for `llm`. The datasheet numbers it was fitted with
-    must be the registry's."""
+    must be the registry's. `capture_sizes`, the engine's CUDA-graph sizes, reach the laws that read them."""
     conditions, cost_law = calibration["conditions"], calibration["law"]["cost_law"]
     gpu = gpus.get(conditions["gpu"])
     spec = conditions["gpu_spec"]
@@ -88,8 +89,11 @@ def clock(calibration: Mapping[str, Any], llm: Geometry) -> Callable[[Any], floa
     values = calibrations.parameter_values(calibration, law.NAMES)
     kw: dict[str, Any] = {"reference_peak": float(spec["peak_flop_per_s"]),
                           "peak_fraction": calibrations.peak_fraction(calibration)}
-    if versions.law(cost_law).calibrated_per == "gpu":  # its eta_c is read off the GPU's grid
-        kw["eta_c_grid"] = calibration["law"]["eta_c_grid"]
+    # the calibration entries the law reads besides its parameters: its TABLES, or the 2026-11 law's eta_c grid
+    tables = getattr(law, "TABLES", ("eta_c_grid",) if versions.law(cost_law).calibrated_per == "gpu" else ())
+    kw.update({key: calibration["law"][key] for key in tables})
+    if getattr(law, "READS_CAPTURE_SIZES", False):
+        kw["capture_sizes"] = None if capture_sizes is None else [int(s) for s in capture_sizes]
     return law.clock(values, llm, gpu, **kw)
 
 

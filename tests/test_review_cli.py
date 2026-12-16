@@ -115,7 +115,8 @@ def test_list_json_is_records_with_identifier_keys(what: str) -> None:
 
 def test_list_json_keeps_numbers_booleans_and_lists() -> None:
     a100 = next(r for r in json.loads(run("list", "gpus", "--format", "json")[1]) if r["gpu"] == "a100_sxm_40gb")
-    assert a100["sms"] == 108 and a100["memory_gib"] == 40 and a100["shipped_cost_laws"] == ["d9cbf1d3", "c62ebe75"]
+    assert a100["sms"] == 108 and a100["memory_gib"] == 40
+    assert a100["shipped_cost_laws"] == ["d9cbf1d3", "c62ebe75", "a99bb98f"]
     models = json.loads(run("list", "models", "--format", "json")[1])
     assert all(isinstance(r[k], int) for r in models for k in ("layers", "width", "query_heads", "kv_heads"))
     laws = {r["law"]: r for r in json.loads(run("list", "laws", "--format", "json")[1])}

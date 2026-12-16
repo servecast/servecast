@@ -1,7 +1,8 @@
 """Profiling data to a calibration: the procedure of the data's cost law, and the calibration document.
 
 Profiling data (`servecast-profiling-data/1`) is a file, or a directory holding `profiling.json`: the probe cells (and,
-for cost law 2026-11, the GEMM grid and the synthetic models' cells) measured at one clock on one GPU.
+for cost law 2026-11, the GEMM grid and the synthetic models' cells; for cost law 2026-12, the GEMMs timed alone and
+the synthetic models' steps) measured at one clock on one GPU.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ FORM_OF_LAW: dict[str, dict[str, bool]] = {
     "d9cbf1d3": {},
     "c62ebe75": {"tie_memory": False, "kappa_per_layer": True, "token_cost": True},
 }
+#: the calibration's law entries a procedure's result may carry besides the parameters
+LAW_TABLES = ("eta_c_grid", "gemm_tiles")
 
 
 def read_profiling(path: Path) -> tuple[dict[str, Any], str]:
@@ -81,7 +84,12 @@ def check_name(name: str) -> str:
 
 def check_probe(profiling: Mapping[str, Any]) -> None:
     """Refuse a probe the fit cannot calibrate from: without a cell of every class it weights, the optimizer returns
-    its starting values as if it had converged (a probe with no cell did, and predict used them)."""
+    its starting values as if it had converged (a probe with no cell did, and predict used them). A procedure that
+    prices its own steps checks them itself."""
+    own = getattr(procedures.get(str(profiling["calibration_procedure"])), "check", None)
+    if own is not None:
+        own(profiling)
+        return
     models = profiling.get("models")
     if models is not None:
         empty = [str(m["llm"]) for m in models if not m["cells"]]
@@ -149,16 +157,17 @@ def calibrate(profiling: dict[str, Any], sha256: str, *, cost_law: str | None = 
         calibrated_on: Any = profiling["llm"]
     else:
         result = proc.fit(profiling, gpu)
-        calibrated_on = [m["llm"] for m in profiling["models"]]
+        calibrated_on = result.get("fitted_on") or [m["llm"] for m in profiling["models"]]
     if not result["success"]:
         raise ValueError("the fit did not converge; the profiling data cannot calibrate the law")
-    error = training_error(profiling, result["values"], result["peak_fraction"], gpu)
+    own = getattr(proc, "training_error", None)  # a procedure that prices its own steps
+    error = (own(profiling, result, gpu) if own is not None
+             else training_error(profiling, result["values"], result["peak_fraction"], gpu))
     if float(result["reference_mhz"]) / float(gpu.boost_sm_mhz) != float(result["peak_fraction"]):
         raise ValueError("the procedure fitted at a peak fraction other than its clock over the boost clock")
     fitted: dict[str, Any] = {"cost_law": law,
                               "parameters": dict(zip(result["names"], result["values"], strict=True))}
-    if "eta_c_grid" in result:
-        fitted["eta_c_grid"] = result["eta_c_grid"]
+    fitted.update({key: result[key] for key in LAW_TABLES if key in result})
     doc = {"schema": calibrations.SCHEMA,
            "name": check_name(name) if name is not None else default_name(profiling),
            "law": fitted,

@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from types import ModuleType
 
-from servecast.calibrate.procedure import v2026_10, v2026_11
+from servecast.calibrate.procedure import v2026_10, v2026_11, v2026_12
 from servecast.core import versions
 
 #: each released module by the name of its entry in components.json
-RELEASED: dict[str, ModuleType] = versions.modules("calibration_procedure", (v2026_10, v2026_11))
+RELEASED: dict[str, ModuleType] = versions.modules("calibration_procedure", (v2026_10, v2026_11, v2026_12))
 
 
 def get(component_id: str) -> ModuleType:

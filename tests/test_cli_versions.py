@@ -28,7 +28,7 @@ def test_list_components_shows_every_entry_by_name_with_its_summary() -> None:
 
 def test_list_components_prints_aligned_columns() -> None:
     lines = RUN.invoke(app, ["list", "components"]).output.splitlines()
-    assert lines[0].startswith("component") and len(lines) == 1 + 7
+    assert lines[0].startswith("component") and len(lines) == 1 + 8
 
 
 def test_list_laws_names_each_law_and_states_no_number_beyond_the_paper() -> None:

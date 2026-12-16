@@ -13,9 +13,11 @@ With vLLM's offline simulator:
 
     EngineArgs(model=..., simulation_config={"simulate_forward": True, "clock": "virtual",
                                              "timing": "servecast.vllm.TimingProvider",
-                                             "timing_args": {"calibration": "a100_sxm_40gb/c62ebe75"}})
+                                             "timing_args": {"calibration": "a100_sxm_40gb/staircase"}})
 
-The whole step is device time, because ServeCast's beats are measured from one step to the next, host work included.
+The calibration's cost law reads the engine's CUDA-graph capture sizes; on a CPU host, where vLLM captures none, the
+provider rebuilds the sizes vLLM would capture on the GPU from the scheduler's limits. The whole step is device time,
+because ServeCast's beats are measured from one step to the next, host work included.
 A ValueError refuses tensor, pipeline or data parallelism above 1 (the cost laws model one GPU), speculative decoding,
 and every LLM that ServeCast's config.json reader refuses. vLLM is imported only when vLLM constructs the provider, so
 ServeCast still installs without it.
@@ -29,11 +31,12 @@ from typing import Any, Protocol
 
 from servecast.core import deployment
 from servecast.model import geometry
+from servecast.model import law as laws
 from servecast.model import predict as P
 from servecast.model.population.v2026_10 import Beat
 
-#: the calibration of the default cost law, the one ServeCast ships for the A100
-DEFAULT_CALIBRATION = "a100_sxm_40gb/c62ebe75"
+#: the plug-in's calibration: the staircase law (2026-12) for the A100; `servecast predict` keeps its own default
+DEFAULT_CALIBRATION = "a100_sxm_40gb/staircase"
 
 
 class ScheduledRequest(Protocol):
@@ -68,10 +71,40 @@ def beat_of(requests: Iterable[ScheduledRequest]) -> Beat:
     return Beat(prefill=tuple(sorted(prefill, reverse=True)), decode=tuple(sorted(decode.items())))
 
 
-def llm_of(model_config: Any) -> geometry.Geometry:
-    """The geometry of the LLM vLLM serves, read from its config.json with ServeCast's refusals."""
+def gpu_capture_sizes(max_num_seqs: int, max_batched_tokens: int, ceiling: int = 512) -> list[int]:
+    """The CUDA-graph sizes vLLM captures on a GPU by default, for a decode query of one token
+    (vllm/config/vllm.py `_set_cudagraph_sizes` at pull request 61506's head)."""
+    cap = min(2 * max_num_seqs, ceiling)
+    uniform = [max_num_seqs] if max_num_seqs <= cap else []
+    cap = min(max_batched_tokens, cap)
+    sizes = [i for i in (1, 2, 4) if i <= cap]
+    if cap >= 8:
+        sizes += list(range(8, min(cap + 1, 256), 8))
+    if cap >= 256:
+        sizes += list(range(256, cap + 1, 16))
+    if max_batched_tokens <= cap:
+        sizes.append(max_batched_tokens)
+    sizes += [x for x in uniform if x <= max_batched_tokens]
+    return sorted(set(sizes))
+
+
+def capture_sizes_of(vllm_config: Any) -> list[int] | None:
+    """The engine's CUDA-graph sizes: its own, or, where it captures none (vLLM's CPU platform empties the list), the
+    GPU's default for its scheduler limits; None when the configuration gives neither."""
+    sizes = getattr(getattr(vllm_config, "compilation_config", None), "cudagraph_capture_sizes", None)
+    if sizes:
+        return sorted(int(s) for s in sizes)
+    sc = getattr(vllm_config, "scheduler_config", None)
+    if sc is None:
+        return None
+    return gpu_capture_sizes(int(sc.max_num_seqs), int(sc.max_num_batched_tokens))
+
+
+def llm_of(model_config: Any, *, any_query_width: bool = False) -> geometry.Geometry:
+    """The geometry of the LLM vLLM serves, read from its config.json with ServeCast's refusals; `any_query_width`
+    lets a law that prices the attention projections by their own shapes take a query width other than the width."""
     config = dict(model_config.hf_config.to_dict())
-    deployment.architecture_from_config(config)
+    deployment.architecture_from_config(config, any_query_width=any_query_width)
     return geometry.from_config(str(model_config.model), config)
 
 
@@ -88,9 +121,10 @@ class TimingProvider:
         above = [f"{kind} parallelism {size}" for kind, size in sizes.items() if int(size) != 1]
         if above:
             raise ValueError(f"{', '.join(above)} is not supported: the cost laws model one GPU")
-        self.llm = llm_of(vllm_config.model_config)
         self.calibration = P.load_calibration(calibration)
-        self._seconds = P.clock(self.calibration, self.llm)
+        law = laws.get(str(self.calibration["law"]["cost_law"]))
+        self.llm = llm_of(vllm_config.model_config, any_query_width=bool(getattr(law, "ANY_QUERY_WIDTH", False)))
+        self._seconds = P.clock(self.calibration, self.llm, capture_sizes=capture_sizes_of(vllm_config))
         self._step_cost = StepCost
 
     def estimate(self, step: Any) -> Any:

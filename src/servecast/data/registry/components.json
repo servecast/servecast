@@ -79,6 +79,68 @@
         "servecast.model.law.v2026_11",
         "servecast.calibrate.procedure.v2026_11"
       ]
+    },
+    "a99bb98f": {
+      "title": "staircase",
+      "summary": "Calibrated once per GPU on synthetic models: each GEMM priced in the tiles and waves the GPU runs it in, so a beat's time steps up where vLLM pads the batch to its next CUDA-graph size, with one form for beats that only decode and one for beats with prefill chunks.",
+      "released": "2026-12",
+      "in_paper": false,
+      "default": false,
+      "calibrated_per": "gpu",
+      "description": "Each GEMM n x k times m rows costs G = t0 + (t_mem^p + t_cmp^p)^(1/p), with t_mem = 2(nk + mk + mn)/BW and t_cmp = ceil(blocks/S) (2 t_n t_m k/s)/(P/S), blocks = ceil(n/t_n) ceil(m/t_m) s, the tile (t_n, t_m) and split-K s cuBLAS runs the shape with, read from the calibration's timed shapes, and S the GPU's SMs; inside a CUDA graph m is the captured size at or above the beat's tokens, above the largest one the GEMMs run eager with their own constants. A decode-only beat costs L sum_i G_i + G(vocabulary, n_d) + a0 + a1 L + c_kv kv K + n_d (r1 L + r0); a beat with prefill chunks costs L sum_i G_i + G(vocabulary, R) + a0_mix + a1_mix L + c_attn A + c_kv kv K + c_reread kv K (g - 1) + N (r1_mix L + r0_mix), with A the chunks' causal attention work, g the query heads per KV head and N the tokens.",
+      "calibration": {
+        "measures": "GEMMs timed alone at vLLM's shapes with the tile cuBLAS picks, and decode, mixed and prefill steps of synthetic models with random weights served by the real engine, at one locked clock",
+        "fit": "the GEMM constants by least squares on the log time of half the timed shapes, the decode-only and mixed forms by least squares on the relative error of their steps, the GEMMs priced by the fitted constants",
+        "fitted": [
+          "bw",
+          "peak",
+          "p",
+          "t0",
+          "bw_eager",
+          "peak_eager",
+          "p_eager",
+          "t0_eager",
+          "a0",
+          "a1",
+          "c_kv",
+          "r1",
+          "r0",
+          "a0_mix",
+          "a1_mix",
+          "c_attn",
+          "c_reread",
+          "r1_mix",
+          "r0_mix"
+        ],
+        "pinned": {}
+      },
+      "parameters": {
+        "bw": "GEMM memory rate inside a CUDA graph, TB/s",
+        "peak": "GEMM arithmetic rate inside a CUDA graph, TFLOP/s over all SMs",
+        "p": "sharpness of the smooth maximum of memory and arithmetic time",
+        "t0": "fixed time per GEMM inside a CUDA graph, us",
+        "bw_eager": "GEMM memory rate outside a graph, TB/s",
+        "peak_eager": "GEMM arithmetic rate outside a graph, TFLOP/s",
+        "p_eager": "sharpness of the smooth maximum outside a graph",
+        "t0_eager": "fixed time per GEMM outside a graph, us",
+        "a0": "fixed latency of a decode-only beat, ms",
+        "a1": "latency per layer of a decode-only beat, ms",
+        "c_kv": "KV read, ms per GB of context",
+        "r1": "cost per decoding request per layer, ms",
+        "r0": "cost per decoding request, ms",
+        "a0_mix": "fixed latency of a beat with prefill, ms",
+        "a1_mix": "latency per layer of a beat with prefill, ms",
+        "c_attn": "prefill attention, ms per TFLOP",
+        "c_reread": "KV read again by the other query heads of a group, ms per GB per extra head",
+        "r1_mix": "cost per token per layer of a beat with prefill, ms",
+        "r0_mix": "cost per token of a beat with prefill, ms"
+      },
+      "paper": null,
+      "code": [
+        "servecast.model.law.v2026_12",
+        "servecast.calibrate.procedure.v2026_12"
+      ],
+      "by_month": false
     }
   },
   "population_model": {

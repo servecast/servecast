@@ -753,11 +753,12 @@ def list_laws(output_format: OutputFormat = Format.table) -> None:
     from servecast.core import versions
 
     per = {"llm_and_gpu": "per LLM and GPU", "gpu": "per GPU"}
-    records = [{"law": name, "released": law.released, "calibrated_per": law.calibrated_per,
+    records = [{"law": name, "title": law.title, "released": law.released, "calibrated_per": law.calibrated_per,
                 "in_paper": bool(law.in_paper), "summary": law.summary}
                for name, law in ((name, versions.law(name)) for name in versions.entries("cost_law"))]
     _print_rows(records, output_format, [
-        *_cells("law", "released"), ("calibration", lambda r: per[r["calibrated_per"]]),
+        *_cells("law"), ("title", lambda r: r["title"] or ""), *_cells("released"),
+        ("calibration", lambda r: per[r["calibrated_per"]]),
         ("the paper's", lambda r: _yes(r["in_paper"])), *_cells("summary")])
 
 

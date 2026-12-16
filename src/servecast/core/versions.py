@@ -32,6 +32,7 @@ class Component:
     name: str                                                  # as printed: "cost law"
     releases: dict[str, str] = field(default_factory=dict)    # each entry's name -> its month, oldest first
     default: str | None = None
+    by_name_only: frozenset[str] = frozenset()                 # entries no month selects
 
     @property
     def ids(self) -> tuple[str, ...]:
@@ -62,7 +63,8 @@ def entries(key: str) -> dict[str, ComponentEntry]:
 
 COMPONENTS: dict[str, Component] = {
     key: Component(_SHOWN[key], {name: e.released for name, e in entries(key).items()},
-                   next(name for name, e in entries(key).items() if e.default))
+                   next(name for name, e in entries(key).items() if e.default),
+                   frozenset(name for name, e in entries(key).items() if not e.by_month))
     for key in KIND_OF}
 
 #: the arXiv paper's components. The length sampler did not exist: the paper used traces. The KV capacity is not a
@@ -94,7 +96,8 @@ def canonical(key: str, value: str, registry: Mapping[str, Component] = COMPONEN
 
 def _newest_up_to(component: Component, as_of: str) -> str | None:
     limit = sort_key(as_of)[:2]
-    eligible = [(sort_key(month), name) for name, month in component.releases.items() if sort_key(month)[:2] <= limit]
+    eligible = [(sort_key(month), name) for name, month in component.releases.items()
+                if sort_key(month)[:2] <= limit and name not in component.by_name_only]
     return max(eligible)[1] if eligible else None
 
 
@@ -200,7 +203,7 @@ def newest_release() -> str:
     """The newest month any entry was released in. A new manifest pins it, so the manifest means the same, and names a
     calibration that ships, on any later day (it named the current month until 2026-11, and would have named a
     calibration that does not exist on 1 December)."""
-    return max((e.released for key in KIND_OF for e in entries(key).values()), key=sort_key)[:7]
+    return max((e.released for key in KIND_OF for e in entries(key).values() if e.by_month), key=sort_key)[:7]
 
 
 def template(kind: str) -> str:

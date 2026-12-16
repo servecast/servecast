@@ -22,6 +22,7 @@ from servecast.model import workload as workloads
 ENTRIES = {
     "d9cbf1d3": ("cost_law", "2026-10", ["servecast.model.law.v2026_10", "servecast.calibrate.procedure.v2026_10"]),
     "c62ebe75": ("cost_law", "2026-11", ["servecast.model.law.v2026_11", "servecast.calibrate.procedure.v2026_11"]),
+    "a99bb98f": ("cost_law", "2026-12", ["servecast.model.law.v2026_12", "servecast.calibrate.procedure.v2026_12"]),
     "f2f5d726": ("population_model", "2026-10", ["servecast.model.population.v2026_10"]),
     "cd88bc61": ("workload_fitter", "2026-10", ["servecast.model.workload.v2026_10"]),
     "fe3db391": ("length_sampler", "2026-11", ["servecast.core.sampler.v2026_11"]),
@@ -48,13 +49,18 @@ def test_each_package_has_a_module_for_every_entry_and_an_entry_for_every_module
 
 
 def test_every_shipped_calibration_is_named_after_its_cost_law() -> None:
+    """By the law's name, or by its title when it has one."""
     for name, path in P.shipped_calibrations().items():
         law = json.loads(path.read_text(encoding="utf-8"))["law"]["cost_law"]
-        assert name.split("/")[1] == law, name
+        assert name.split("/")[1] in {law, v.law(law).title}, name
 
 
 def test_every_cost_law_has_its_form_in_the_fit() -> None:
-    assert set(fit.FORM_OF_LAW) == set(v.entries("cost_law"))
+    """A law priced by the shared probe-cell price has its form there; a procedure that prices its own steps (the
+    staircase law's) carries its own check and training error instead."""
+    own = {name for name in v.entries("cost_law") if hasattr(procedures.get(name), "training_error")}
+    assert set(fit.FORM_OF_LAW) == set(v.entries("cost_law")) - own
+    assert all(hasattr(procedures.get(name), "check") for name in own)
 
 
 def test_a_file_written_before_names_reads_as_the_same_entries() -> None:

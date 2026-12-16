@@ -17,6 +17,7 @@ import pytest
 
 from servecast.calibrate.procedure import v2026_10 as C10
 from servecast.calibrate.procedure import v2026_11 as C11
+from servecast.calibrate.procedure import v2026_12 as C12
 from servecast.core import calibration as calibrations
 from servecast.core import gpus
 from servecast.model import geometry
@@ -63,8 +64,26 @@ def test_the_newest_calibration_is_refitted_grid_included() -> None:
     assert sorted(got["pins"]) == ["beta_req", "eta_c", "eta_w"]
 
 
+@pytest.mark.exact
+def test_the_staircase_calibration_is_refitted_from_its_steps() -> None:
+    prof = json.loads((PROFILING / "a100_sxm_40gb" / "staircase.json").read_text(encoding="utf-8"))
+    got = C12.fit(prof, gpus.get(prof["gpu"]))
+    want = P.load_calibration("a100_sxm_40gb/staircase")
+    check(got, want)
+    assert got["gemm_tiles"] == want["law"]["gemm_tiles"] and got["cells"] == want["fit"]["cells"]
+    assert got["peak_fraction"] == calibrations.peak_fraction(want)
+
+
+def test_the_staircase_procedure_refuses_steps_of_a_model_it_does_not_describe() -> None:
+    prof = json.loads((PROFILING / "a100_sxm_40gb" / "staircase.json").read_text(encoding="utf-8"))
+    prof["steps"]["decode"].append(["not-profiled", "D1", 1, 100.0, 5.0])
+    with pytest.raises(ValueError, match="not-profiled"):
+        C12.check(prof)
+
+
 def test_every_shipped_calibration_has_its_profiling_data() -> None:
     assert len(PAIRS) == 18 and (PROFILING / "a100_sxm_40gb" / "c62ebe75.json").is_file()
+    assert (PROFILING / "a100_sxm_40gb" / "staircase.json").is_file()
 
 
 def test_a_probe_class_without_a_share_is_refused() -> None:

@@ -191,7 +191,7 @@ def _sliding_window(config: Mapping[str, Any]) -> int | None:
     return int(window) if not longest or int(window) < longest else None
 
 
-def architecture_from_config(config: Mapping[str, Any]) -> dict[str, int]:
+def architecture_from_config(config: Mapping[str, Any], *, any_query_width: bool = False) -> dict[str, int]:
     """The numbers that define a dense LLM's architecture, read from its config.json the way the cost laws read
     them (a missing head_dim is hidden_size / heads; a missing KV-head count is the head count). The prediction and
     the measurement both read config.json through this function, so they refuse the same LLMs: a mixture of
@@ -243,7 +243,7 @@ def architecture_from_config(config: Mapping[str, Any]) -> dict[str, int]:
         head_dim = hidden // heads
     else:
         head_dim = int(config["head_dim"])
-        if heads * head_dim != hidden:
+        if heads * head_dim != hidden and not any_query_width:  # a law with the projections' own shapes takes it
             raise ValueError(f"the query width, num_attention_heads x head_dim = {heads * head_dim}, is not "
                              f"hidden_size {hidden}: the cost laws count attention projections of hidden_size x "
                              "hidden_size")

@@ -9,10 +9,10 @@ from __future__ import annotations
 from types import ModuleType
 
 from servecast.core import versions
-from servecast.model.law import v2026_10, v2026_11
+from servecast.model.law import v2026_10, v2026_11, v2026_12
 
 #: each released module by the name of its entry in components.json
-RELEASED: dict[str, ModuleType] = versions.modules("cost_law", (v2026_10, v2026_11))
+RELEASED: dict[str, ModuleType] = versions.modules("cost_law", (v2026_10, v2026_11, v2026_12))
 
 
 def get(component_id: str) -> ModuleType:

@@ -22,7 +22,7 @@ def _shipped() -> dict[str, dict[str, Any]]:
 
 def test_every_shipped_calibration_follows_the_documented_format() -> None:
     shipped = _shipped()
-    assert len(shipped) == 19
+    assert len(shipped) == 20
     for name, doc in shipped.items():
         formats.CalibrationFile.model_validate(doc)
         assert doc["schema"] == C.SCHEMA and doc["name"] == name

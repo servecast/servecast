@@ -25,6 +25,7 @@ from servecast.core import versions as V
 from servecast.core.manifest import Manifest
 from servecast.model import predict as P
 from servecast.model import run as R
+from servecast.model.law.v2026_10 import CAPTURE_SIZES
 from servecast.model.population.v2026_10 import Beat
 from tests.test_cli_predict import BASE
 
@@ -125,7 +126,8 @@ LOADS = {"8 clients": (8, 200), "160 clients": (160, 600)}
 
 @pytest.fixture(scope="module", params=list(LOADS))
 def servecast_beats(request: pytest.FixtureRequest) -> Iterator[tuple[str, Any, list[tuple[Beat, float]]]]:
-    """Every beat, with its price, of a short ServeCast prediction with the default components and calibration."""
+    """Every beat, with its price, of a short ServeCast prediction with the plug-in's calibration and otherwise the
+    default components."""
     clients, completions = LOADS[request.param]
     llm = R.resolve_llm(LLAMA)
     engine, _, _ = R.resolve_engine(Manifest.model_validate(BASE), gpus.get("a100_sxm_40gb"), llm)
@@ -142,11 +144,13 @@ def servecast_beats(request: pytest.FixtureRequest) -> Iterator[tuple[str, Any, 
 
         return priced
 
+    calibration = P.load_calibration(SV.DEFAULT_CALIBRATION)
+    law = calibration["law"]["cost_law"]  # the plug-in's law, which ServeCast's own default need not be
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(P, "clock", recording)
-        P.predict_point(P.load_calibration(SV.DEFAULT_CALIBRATION), llm, P.load_workload_law("azure-conversation"),
-                        engine, clients, 1.0, components=V.resolve(None), targets=P.PAPER_TARGETS, seed=0,
-                        max_completions=completions)
+        P.predict_point(calibration, llm, P.load_workload_law("azure-conversation"), engine, clients, 1.0,
+                        components={**V.resolve(None), "cost_law": law, "calibration_procedure": law},
+                        targets=P.PAPER_TARGETS, seed=0, max_completions=completions)
     yield request.param, llm, recorded
 
 
@@ -172,3 +176,54 @@ def test_the_provider_prices_servecasts_own_beats_exactly(
         requests = as_vllm_requests(beat)
         assert SV.beat_of(requests) == beat
         assert provider.estimate(types.SimpleNamespace(requests=requests)).device_s == seconds
+
+
+@pytest.mark.parametrize(("seqs", "tokens", "want"), [
+    (256, 2048, list(CAPTURE_SIZES)),                        # vLLM's default for 256 sequences
+    (8, 2048, [1, 2, 4, 8, 16]),                              # twice the sequences, below the graph ceiling
+    (256, 100, [1, 2, 4, *range(8, 97, 8), 100]),             # the token budget caps the graph and is captured
+])
+def test_the_gpu_capture_sizes_follow_vllms_default_rule(seqs: int, tokens: int, want: list[int]) -> None:
+    assert SV.gpu_capture_sizes(seqs, tokens) == want
+
+
+def test_the_capture_sizes_are_the_engines_or_else_the_gpus_default() -> None:
+    ns = types.SimpleNamespace
+    assert SV.capture_sizes_of(ns(compilation_config=ns(cudagraph_capture_sizes=[8, 1, 4]))) == [1, 4, 8]
+    cpu = ns(compilation_config=ns(cudagraph_capture_sizes=[]),
+             scheduler_config=ns(max_num_seqs=8, max_num_batched_tokens=2048))
+    assert SV.capture_sizes_of(cpu) == [1, 2, 4, 8, 16]
+    assert SV.capture_sizes_of(ns()) is None
+
+
+@pytest.mark.usefixtures("vllm_stand_in")
+def test_on_a_cpu_host_the_provider_prices_with_the_gpus_capture_sizes() -> None:
+    ns = types.SimpleNamespace
+    gpu = vllm_config(LLAMA, registry_config(LLAMA))
+    gpu.compilation_config = ns(cudagraph_capture_sizes=list(CAPTURE_SIZES))
+    cpu = vllm_config(LLAMA, registry_config(LLAMA))
+    cpu.compilation_config = ns(cudagraph_capture_sizes=[])
+    cpu.scheduler_config = ns(max_num_seqs=256, max_num_batched_tokens=2048)
+    step = ns(requests=[decode(300 + i) for i in range(41)])          # 41 decodes run the graph of 48
+    assert SV.TimingProvider(cpu).estimate(step) == SV.TimingProvider(gpu).estimate(step)
+    eager = vllm_config(LLAMA, registry_config(LLAMA))
+    eager.compilation_config = ns(cudagraph_capture_sizes=[1, 2, 4, 8, 16, 32])
+    assert SV.TimingProvider(eager).estimate(step) != SV.TimingProvider(gpu).estimate(step)
+
+
+#: a Qwen3-4B-like config: 32 query heads of 128 give a query width of 4096 on a hidden size of 2560
+WIDER_QUERY = {**registry_config(LLAMA), "num_hidden_layers": 36, "hidden_size": 2560, "intermediate_size": 9728,
+               "num_attention_heads": 32, "num_key_value_heads": 8, "head_dim": 128, "vocab_size": 151936}
+
+
+@pytest.mark.usefixtures("vllm_stand_in")
+def test_the_staircase_law_takes_a_query_width_other_than_the_hidden_size() -> None:
+    provider = SV.TimingProvider(vllm_config("Qwen/Qwen3-4B", WIDER_QUERY))
+    assert provider.llm.n_heads * provider.llm.d_kv // provider.llm.h_kv == 4096 != provider.llm.d_model
+    assert provider.estimate(types.SimpleNamespace(requests=[decode(500)])).device_s > 0
+
+
+@pytest.mark.usefixtures("vllm_stand_in")
+def test_a_law_that_counts_hidden_size_projections_still_refuses_it() -> None:
+    with pytest.raises(ValueError, match="query width"):
+        SV.TimingProvider(vllm_config("Qwen/Qwen3-4B", WIDER_QUERY), calibration="a100_sxm_40gb/c62ebe75")

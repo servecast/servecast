@@ -226,6 +226,7 @@ You write it; every command reads it.
 | `cells` | list of ProbeCell or null |  |  | A per-LLM law: its probe cells. |
 | `models` | list of ProbedModel or null |  |  | A per-GPU law: the synthetic models probed. |
 | `gemm_grid` | GemmGrid or null |  |  | A per-GPU law: the grid of synthetic layers timed. |
+| `steps` | StepProbes or null |  |  | A per-GPU law priced GEMM by GEMM: its GEMMs timed alone and the synthetic models' steps. |
 
 ### profiling-data: GemmGrid
 
@@ -268,6 +269,30 @@ You write it; every command reads it.
 |---|---|---|---|---|
 | `llm` | string | yes |  | The synthetic model probed (synthetic/&lt;family&gt;-l&lt;L&gt;-d&lt;D&gt;-f&lt;F&gt;-h&lt;H&gt;-kv&lt;KV&gt;). |
 | `cells` | list of ProbeCell | yes |  |  |
+
+### profiling-data: StepModel
+
+| field | type | required | default | meaning |
+|---|---|---|---|---|
+| `llm` | string | yes |  | The synthetic model (synthetic/&lt;arch&gt;-l&lt;L&gt;-d&lt;D&gt;-f&lt;F&gt;-h&lt;H&gt;-kv&lt;KV&gt;-hd&lt;head size&gt;). |
+| `n_layers` | integer | yes |  |  |
+| `d_model` | integer | yes |  |  |
+| `d_ff` | integer | yes |  |  |
+| `n_heads` | integer | yes |  | Query heads. |
+| `h_kv` | integer | yes |  | KV heads. |
+| `head_dim` | integer | yes |  |  |
+| `vocab` | integer | yes |  |  |
+| `capture_sizes` | list of integer | yes |  | The CUDA-graph sizes its engine captured. |
+
+### profiling-data: StepProbes
+
+| field | type | required | default | meaning |
+|---|---|---|---|---|
+| `models` | map to StepModel | yes |  | The synthetic models, by the key the rows use. |
+| `gemm_graph` | list of list of any | yes |  | GEMMs at rows within the CUDA-graph sizes. |
+| `gemm_eager` | list of list of any | yes |  | GEMMs at rows above them. |
+| `decode` | list of list of any | yes |  | Decode-only steps. |
+| `mixed` | list of list of any | yes |  | Steps with one prefill chunk. |
 
 ## probe
 
@@ -373,6 +398,7 @@ You write it; every command reads it.
 | `cost_law` | string | yes |  | The cost law, by name (servecast list laws); its calibration procedure is part of its entry. |
 | `parameters` | map to number | yes |  | Each of the law's parameters by name, in the law's order; components.json gives their units. |
 | `eta_c_grid` | EtaCGrid or null |  |  | A per-GPU law reads each LLM's eta_c off this grid. |
+| `gemm_tiles` | GemmTiles or null |  |  | A law that prices each GEMM in its tiles reads them here. |
 
 ### calibration: CalibrationConditions
 
@@ -415,6 +441,14 @@ You write it; every command reads it.
 | `evaluations` | integer or null |  |  | The cost evaluations the optimizer made. |
 | `error_pct` | TrainingError or null |  |  |  |
 | `profiling_sha256` | string or null |  |  | The sha256 of the profiling data it was fitted on. |
+
+### calibration: GemmTiles
+
+| field | type | required | default | meaning |
+|---|---|---|---|---|
+| `sms` | integer | yes |  | The GPU's streaming multiprocessors the tiles are spread over. |
+| `graph` | list of list of integer | yes |  | The timed shapes inside a CUDA graph, with the tile and split-K cuBLAS ran each one with. |
+| `eager` | list of list of integer | yes |  | The timed shapes above the largest captured size. |
 
 ### calibration: GpuSpec
 
@@ -727,6 +761,7 @@ ServeCast ships `components.json`, the one list of the components it can select.
 
 | field | type | required | default | meaning |
 |---|---|---|---|---|
+| `title` | string or null |  |  | A word for it, printed beside the name, which stays its identity. |
 | `summary` | string | yes |  | One sentence, printed beside the name. |
 | `released` | string | yes |  | The month it was released (2026-11; 2026-11b for a second entry that month). `versions: &lt;month&gt;` selects each component's newest entry up to it, and `versions` accepts it in place of the name. |
 | `in_paper` | boolean | yes |  | Whether the paper used it; one entry of each kind at most. |
@@ -735,11 +770,13 @@ ServeCast ships `components.json`, the one list of the components it can select.
 | `paper` | string or null |  |  | Where the paper describes it. |
 | `paper_symbols` | map to string |  |  | Its parameters' names in the paper. |
 | `code` | list of string | yes |  | The modules that implement it. |
+| `by_month` | boolean |  | `True` | Whether `versions: &lt;month&gt;` selects it. An entry reached by its name only is not selected by any month and does not move the newest one. |
 
 ### components: CostLawEntry
 
 | field | type | required | default | meaning |
 |---|---|---|---|---|
+| `title` | string or null |  |  | A word for it, printed beside the name, which stays its identity. |
 | `summary` | string | yes |  | One sentence, printed beside the name. |
 | `released` | string | yes |  | The month it was released (2026-11; 2026-11b for a second entry that month). `versions: &lt;month&gt;` selects each component's newest entry up to it, and `versions` accepts it in place of the name. |
 | `in_paper` | boolean | yes |  | Whether the paper used it; one entry of each kind at most. |
@@ -748,6 +785,7 @@ ServeCast ships `components.json`, the one list of the components it can select.
 | `paper` | string or null |  |  | Where the paper describes it. |
 | `paper_symbols` | map to string |  |  | Its parameters' names in the paper. |
 | `code` | list of string | yes |  | The modules that implement it. |
+| `by_month` | boolean |  | `True` | Whether `versions: &lt;month&gt;` selects it. An entry reached by its name only is not selected by any month and does not move the newest one. |
 | `calibrated_per` | `llm_and_gpu` or `gpu` | yes |  | What one calibration covers: one LLM on one GPU, or one GPU for any LLM. |
 | `calibration` | LawCalibration | yes |  | Its calibration procedure, part of the same entry. |
 | `parameters` | map to string | yes |  | Each parameter, with its unit. |

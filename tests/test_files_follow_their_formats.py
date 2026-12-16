@@ -9,17 +9,18 @@ from pathlib import Path
 import pytest
 
 from servecast.calibrate import fit
-from servecast.core import formats
+from servecast.core import formats, versions
 from servecast.core import pool as pools
 from servecast.model import predict as P
 
 
 def test_every_shipped_profiling_file_follows_its_format() -> None:
     shipped = P.shipped_profiling()
-    assert len(shipped) == 19
+    assert len(shipped) == 20
     for name, path in shipped.items():
         doc = formats.ProfilingData.model_validate(json.loads(path.read_text(encoding="utf-8")))
-        assert (doc.llm is None) == name.endswith("c62ebe75"), name  # the per-GPU law probes synthetic models
+        per_gpu = versions.law(doc.cost_law).calibrated_per == "gpu"
+        assert (doc.llm is None) == per_gpu, name  # a per-GPU law probes synthetic models
 
 
 @pytest.mark.parametrize("header", [{"source": "trace", "files": ["azure-conversation"]},

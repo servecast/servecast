@@ -15,6 +15,7 @@ nav = [
     { "Predict" = "guides/predict.md" },
     { "On your GPU" = "guides/calibrate.md" },
     { "Reproduce the paper" = "guides/reproduce.md" },
+    { "In vLLM's simulator" = "guides/vllm.md" },
   ] },
   { "Concepts" = [
     { "How ServeCast models vLLM" = "concepts.md" },

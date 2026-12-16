@@ -44,6 +44,11 @@ NOT_RUN = {
     "pip install '.[profile]'": "installs the checkout and vLLM; the tests run the checkout",
     "pip install .": "installs the checkout; the tests run the checkout",
     "sbatch servecast.sbatch": "submits a Slurm job; tests/test_examples_slurm.py runs its script",
+    ("vllm bench sweep simulate --serve-cmd \"vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens "
+     "2048 --kv-cache-memory-bytes 17179869184\" --bench-cmd \"vllm bench serve --model Qwen/Qwen3-8B --dataset-name "
+     "random --random-input-len 1024 --random-output-len 256 --num-prompts 400 --ignore-eos\" --bench-params "
+     "rates.json --simulation-config '{\"timing\": \"servecast.vllm.TimingProvider\"}' -o results -e servecast"):
+        "needs vLLM from pull request 61506; tools/vllm_sim/qwen3_8b_a100/run.sh runs it",
 }
 
 

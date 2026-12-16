@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "servecast"
-version = "0.1.0"
+version = "0.2.0"
 description = "Predicts LLM serving performance (TTFT, TPOT, throughput) on a GPU running vLLM."
 dynamic = ["readme"]
 # the code, and the request lengths of two shipped traces (CC-BY-4.0; DATA_LICENSES.md lists every trace's licence)

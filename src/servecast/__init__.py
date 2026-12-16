@@ -1,3 +1,3 @@
 """ServeCast: predicts LLM serving performance (TTFT, TPOT, throughput) on a GPU running vLLM."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

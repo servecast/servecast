@@ -5,6 +5,14 @@ section. A component's name, such as `c62ebe75`, never changes meaning from one 
 that sets `versions:` selects the same components in a later release. `servecast list components` explains each
 component.
 
+## 0.2.0 (2026-12-16)
+
+- `servecast.vllm.TimingProvider` prices each step of vLLM's simulated execution (vLLM pull request 61506), for
+  example in `vllm bench sweep simulate ... --simulation-config '{"timing": "servecast.vllm.TimingProvider"}'`.
+- A new cost law, `a99bb98f`, titled `staircase`, prices each matrix multiplication in the tiles and waves the GPU
+  runs it in. Its A100-SXM4-40GB calibration ships with the data it was fitted on, and `servecast calibrate` refits
+  it. It is the plug-in's default; `servecast predict` keeps `c62ebe75`.
+
 ## 0.1.0 (2026-11-30)
 
 The first release, published with the paper, [arXiv:2611.37708](https://arxiv.org/abs/2611.37708).

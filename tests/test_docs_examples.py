@@ -35,6 +35,10 @@ PAGES = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "README.md", *ROO
 SHELL = {"bash", "console", "sh", "shell"}
 PARSER = MarkdownIt("commonmark")
 
+_VLLM_CPU = "builds vLLM from pull request 61506 for CPU on a Linux host; checked by hand on Ubuntu 24.04"
+_VLLM_RUN = "needs vLLM from pull request 61506"
+_RERUN = "reruns the A100 experiment; needs vLLM from pull request 61506 and the release's recording"
+
 #: lines of command blocks that are not run, with the reason
 NOT_RUN = {
     "pip install servecast": "installs the release from PyPI; the tests run the checkout",
@@ -49,6 +53,64 @@ NOT_RUN = {
      "random --random-input-len 1024 --random-output-len 256 --num-prompts 400 --ignore-eos\" --bench-params "
      "rates.json --simulation-config '{\"timing\": \"servecast.vllm.TimingProvider\"}' -o results -e servecast"):
         "needs vLLM from pull request 61506; tools/vllm_sim/qwen3_8b_a100/run.sh runs it",
+    # docs/guides/vllm.md, vLLM's CPU build; tests/test_vllm_sim_qwen3.py tests the experiment's two scripts
+    'sudo apt-get update -y && sudo apt-get install -y git curl gcc-12 g++-12 libnuma-dev libtcmalloc-minimal4':
+        _VLLM_CPU,
+    'sudo update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 10 --slave /usr/bin/g++ g++ /usr/bin/g++-12':
+        _VLLM_CPU,
+    'curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env':
+        _VLLM_CPU,
+    'git clone https://github.com/vllm-project/vllm.git vllm_source && cd vllm_source':
+        _VLLM_CPU,
+    'git fetch origin pull/61506/head && git checkout FETCH_HEAD':
+        _VLLM_CPU,
+    'uv venv --python 3.12 --seed --managed-python && source .venv/bin/activate':
+        _VLLM_CPU,
+    'uv pip install -r requirements/build/cpu.txt --torch-backend cpu --index-strategy unsafe-best-match':
+        _VLLM_CPU,
+    'uv pip install -r requirements/cpu.txt --torch-backend cpu --index-strategy unsafe-best-match':
+        _VLLM_CPU,
+    ('MAX_JOBS=8 VLLM_TARGET_DEVICE=cpu uv pip install ".[bench]" --no-build-isolation --torch-backend cpu'
+     ' --index-strategy unsafe-best-match'):
+        _VLLM_CPU,
+    'uv pip install servecast':
+        _VLLM_CPU,
+    'export TRITON_CPU_BACKEND=1':
+        _VLLM_CPU,
+    ('vllm bench sweep simulate --serve-cmd "vllm serve Qwen/Qwen3-8B --max-num-seqs 256'
+     ' --max-num-batched-tokens 2048 --kv-cache-memory-bytes 17179869184" --bench-cmd "vllm bench serve --model'
+     ' Qwen/Qwen3-8B --dataset-name random --random-input-len 1024 --random-output-len 256 --num-prompts 400'
+     ' --ignore-eos" --simulation-config \'{"timing": "servecast.vllm.TimingProvider"}\' --slo'
+     ' p99_ttft_ms=500,mean_tpot_ms=30 -o results -e servecast-slo'):
+        _VLLM_RUN,
+    'git clone https://github.com/servecast/servecast.git && cd servecast/tools/vllm_sim/qwen3_8b_a100':
+        _RERUN,
+    'curl -LO https://github.com/servecast/servecast/releases/download/v0.2.0/qwen3-8b-a100-locked1200-steps.jsonl.gz':
+        _RERUN,
+    'sha256sum -c recording.sha256 && gunzip -k qwen3-8b-a100-locked1200-steps.jsonl.gz':
+        _RERUN,
+    'python fit_linear.py qwen3-8b-a100-locked1200-steps.jsonl.gz > linear.json':
+        _RERUN,
+    ('export SERVE="vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens 2048'
+     ' --kv-cache-memory-bytes 17179869184"'):
+        _RERUN,
+    ('export BENCH="vllm bench serve --model Qwen/Qwen3-8B --dataset-name random --random-input-len 1024'
+     ' --random-output-len 256 --num-prompts 400 --ignore-eos"'):
+        _RERUN,
+    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
+     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-servecast --simulation-config'
+     ' \'{"timing": "servecast.vllm.TimingProvider"}\''):
+        _RERUN,
+    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
+     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-linear --simulation-config'
+     ' "$(cat linear.json)"'):
+        _RERUN,
+    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
+     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-replay --simulation-config'
+     ' \'{"timing": "replay", "timing_args": {"path": "qwen3-8b-a100-locked1200-steps.jsonl"}}\''):
+        _RERUN,
+    'python score.py rerun':
+        _RERUN,
 }
 
 

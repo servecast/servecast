@@ -1,0 +1,1 @@
+{"timing": "linear", "timing_args": {"fixed_us": 13581.52482204045, "prefill_us_per_token": 73.16702531359415, "decode_us_per_req": 89.69762928475713, "decode_us_per_kv_token": 0.06886502484170648, "host_us": 0.0}}

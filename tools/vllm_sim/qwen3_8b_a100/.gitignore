@@ -1,0 +1,4 @@
+# a rerun of the simulated sweeps, and the recording downloaded from the release (README.md)
+/rerun/
+/qwen3-8b-a100-locked1200-steps.jsonl
+/qwen3-8b-a100-locked1200-steps.jsonl.gz

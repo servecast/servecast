@@ -8,15 +8,17 @@
 #   bash tools/vllm_sim/qwen3_8b_a100/run.sh rates <req/s>         # rates.json from the saturated request throughput
 #   bash tools/vllm_sim/qwen3_8b_a100/run.sh sweep                 # real GPU: the six rates, steps recorded
 #   bash tools/vllm_sim/qwen3_8b_a100/run.sh simulate servecast    # no GPU: ServeCast's timing provider
+#   bash tools/vllm_sim/qwen3_8b_a100/run.sh simulate linear       # no GPU: vLLM's linear provider, linear.json
 #   bash tools/vllm_sim/qwen3_8b_a100/run.sh simulate replay       # no GPU: replay of the recorded steps
 #
 # Environment:
 #   CLOCK=locked1200|default  the real sweep a run belongs to; its files live in $OUT/$CLOCK (required)
 #   OUT=<dir>                 where results go (default: results/ beside this script)
 #   KV_BYTES=<n>              the KV cache in bytes, the same for the real and the simulated server (default 16 GiB)
-#   FRONTEND_MS=<ms>          simulate: --frontend-latency-ms (default 0)
-#   CALIBRATION=<name>        simulate servecast: the calibration (default a100_sxm_40gb/staircase); it names the arm
-#   SERVECAST_SPEC=<spec>     install: what pip installs as ServeCast, a wheel path or a git URL
+#   FRONTEND_MS=<ms>          simulate: --frontend-latency-ms (default 0; the experiment's arms used 9.775)
+#   CALIBRATION=<name>        simulate servecast: the calibration (default a100_sxm_40gb/staircase); another one
+#                             is added to the arm's name
+#   SERVECAST_SPEC=<spec>     install: what pip installs as ServeCast (default servecast, from PyPI)
 #   VENV=<dir>, VLLM_SRC=<dir>  install: the environment and the vLLM checkout (default: in $HOME)
 #   DRY_RUN=1                 print the commands and start nothing (vLLM's --dry-run for the sweeps)
 # Rerun on an existing experiment, a subcommand passes --resume, so vLLM runs only what is missing; install, rerun,
@@ -85,8 +87,7 @@ cmd_install() {
         command -v git >/dev/null || die "git is missing"
         command -v uv >/dev/null || die "uv is missing: python3 -m pip install --user uv"
     fi
-    [[ -n "${SERVECAST_SPEC:-}" ]] \
-        || die "set SERVECAST_SPEC to ServeCast's wheel or git URL, built from the branch vllm-plugin"
+    local spec="${SERVECAST_SPEC:-servecast}"
     if [[ "$(git -C "$VLLM_SRC" rev-parse HEAD 2>/dev/null)" != "$VLLM_COMMIT" ]]; then
         [[ -d "$VLLM_SRC/.git" ]] || run git init -q "$VLLM_SRC"
         git -C "$VLLM_SRC" remote get-url origin >/dev/null 2>&1 || run git -C "$VLLM_SRC" remote add origin "$VLLM_REPO"
@@ -99,7 +100,7 @@ cmd_install() {
     run env VLLM_USE_PRECOMPILED=1 VLLM_PRECOMPILED_WHEEL_COMMIT="$WHEEL_COMMIT" \
         VLLM_PRECOMPILED_WHEEL_VARIANT="$WHEEL_VARIANT" \
         uv pip install --python "$VENV/bin/python" --torch-backend "$WHEEL_VARIANT" --editable "$VLLM_SRC[bench]"
-    run uv pip install --python "$VENV/bin/python" "$SERVECAST_SPEC"
+    run uv pip install --python "$VENV/bin/python" "$spec"
     run uv pip check --python "$VENV/bin/python"
 }
 
@@ -158,7 +159,7 @@ cmd_sweep() {
         --bench-params "$DIR/rates.json" --server-ready-timeout 1800
 }
 
-cmd_simulate() {  # simulate <servecast|replay>
+cmd_simulate() {  # simulate <servecast|linear|replay>
     need_clock
     need_vllm
     local provider="${1:-}" fe="${FRONTEND_MS:-0}" config name
@@ -169,16 +170,23 @@ cmd_simulate() {  # simulate <servecast|replay>
                 || die "servecast is not importable next to vllm: install it in the same environment"
             config="{\"timing\": \"servecast.vllm.TimingProvider\", \"timing_args\": {\"calibration\": \"$CALIBRATION\"}}"
             ;;
+        linear)
+            [[ -f "$HERE/linear.json" ]] || die "$HERE/linear.json is missing: fit_linear.py writes it"
+            config="$(cat "$HERE/linear.json")"
+            ;;
         replay)
             [[ -f "$DIR/steps.jsonl" || "${DRY_RUN:-0}" == 1 ]] \
                 || die "$DIR/steps.jsonl is missing: 'sweep' writes it on the GPU"
             config="{\"timing\": \"replay\", \"timing_args\": {\"path\": \"$DIR/steps.jsonl\"}}"
             ;;
-        *) die "simulate takes servecast or replay" ;;
+        *) die "simulate takes servecast, linear or replay" ;;
     esac
+    # the arm names score.py reads: sim-servecast, sim-linear, sim-replay, and replay without the frontend time
     name="sim-$provider"
-    if [[ "$provider" == servecast ]]; then name="$name-${CALIBRATION##*/}"; fi
-    if [[ "$fe" != 0 ]]; then name="$name-frontend-${fe}ms"; fi
+    if [[ "$provider" == servecast && "$CALIBRATION" != a100_sxm_40gb/staircase ]]; then
+        name="$name-${CALIBRATION##*/}"
+    fi
+    if [[ "$provider" == replay && "$fe" == 0 ]]; then name="sim-replay-no-frontend"; fi
     sweep simulate "$name" --serve-cmd "$SERVE" --bench-cmd "$BENCH" \
         --bench-params "$DIR/rates.json" --simulation-config "$config" --frontend-latency-ms "$fe"
 }

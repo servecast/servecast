@@ -5,6 +5,13 @@ section. A component's name, such as `c62ebe75`, never changes meaning from one 
 that sets `versions:` selects the same components in a later release. `servecast list components` explains each
 component.
 
+## 0.3.0 (2026-12-18)
+
+- `servecast vllm reproduce` reruns ServeCast's A100 experiment in vLLM's simulator and scores it the way vLLM pull
+  request 61506 scores a timing model. The package ships the real sweep, Qwen3-8B on an A100-SXM4-40GB at six loads.
+  The command downloads the step log recorded during that sweep, fits vLLM's `linear` provider to it, runs
+  `vllm bench sweep simulate` with ServeCast, with `linear` and with `replay`, and prints each against the real runs.
+
 ## 0.2.0 (2026-12-16)
 
 - `servecast.vllm.TimingProvider` prices each step of vLLM's simulated execution (vLLM pull request 61506), for

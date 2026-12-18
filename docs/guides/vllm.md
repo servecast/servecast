@@ -1,4 +1,4 @@
-# In vLLM's simulator
+# vLLM timing provider
 
 vLLM's simulated execution (pull request 61506) runs vLLM's own scheduler and KV cache with no forward pass, and asks a
 timing provider how long each step takes. ServeCast is such a provider. It prices each step from the LLM's
@@ -43,7 +43,8 @@ vllm bench sweep simulate \
 
 The scheduler limits and the KV cache are written out so that the simulated server matches the GPU's, since vLLM's
 defaults differ on a CPU. Each run writes vLLM's `summary.json`, so `vllm bench sweep plot` draws it beside a real
-sweep. The calibration is `a100_sxm_40gb/staircase` unless `timing_args` names another, a shipped one or a file.
+sweep. The calibration is `a100_sxm_40gb/staircase` unless `timing_args` names another one, shipped with ServeCast or
+in a file.
 
 ```json
 {"timing": "servecast.vllm.TimingProvider", "timing_args": {"calibration": "a100_sxm_40gb/staircase"}}
@@ -51,8 +52,8 @@ sweep. The calibration is `a100_sxm_40gb/staircase` unless `timing_args` names a
 
 ## Find the highest rate that meets an SLO
 
-With `--slo`, the sweep searches for the highest request rate that meets every bound, the configuration search of the
-pull request. With ServeCast as the timing model, the search needs no recording of the LLM.
+With `--slo`, the sweep searches for the highest request rate that meets every bound, as in the pull request's
+configuration search. With ServeCast as the timing model, the search needs no recording of the LLM.
 
 ```bash
 vllm bench sweep simulate \
@@ -68,18 +69,18 @@ Each configuration's `result.json` holds the highest rate as `max_request_rate`.
 ## Reproduce the A100 experiment
 
 ServeCast ships a real sweep of Qwen3-8B on an A100-SXM4-40GB, made with `vllm bench sweep serve` with the SM clock
-locked at 1200 MHz. Its workload is the one of the pull request's sensitivity table, 400 requests, random 1024/256,
-Poisson arrivals, at six loads. One command simulates the sweep three times, with ServeCast, with vLLM's `linear`
-fitted to the step log recorded during the sweep, and with vLLM's `replay` of that log, and compares each with the
-real runs.
+locked at 1200 MHz. It uses the workload of the pull request's sensitivity table (400 requests, random 1024/256,
+Poisson arrivals) at six loads. One command simulates the sweep three times and compares each simulation with the
+real runs. The three timing providers are ServeCast, vLLM's `linear` fitted to the step log recorded during the
+sweep, and vLLM's `replay` of that log.
 
 ```bash
 servecast vllm reproduce
 ```
 
-It downloads the step log, a file of the v0.2.0 release, and checks its SHA-256. The frontend latency, 9.775 ms,
-follows the pull request's rule, the real minus the simulated median TTFT at the lowest load, simulated by replay
-without it. `--markdown` prints the table for a GitHub comment, and `--dry-run` prints the three vLLM commands without
+It downloads the step log from the v0.2.0 release and checks its SHA-256. The frontend latency is 9.775 ms, set by
+the pull request's rule (the real median TTFT at the lowest load minus the one simulated by `replay` without frontend
+latency). `--markdown` prints the table for a GitHub comment, and `--dry-run` prints the three vLLM commands without
 running them.
 
 ## What it covers

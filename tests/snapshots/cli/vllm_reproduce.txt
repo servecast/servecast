@@ -31,6 +31,6 @@
   servecast vllm reproduce --dry-run                                                                
                                                                                                     
                                                                                                     
- See also: servecast replicate run, and the guide In vLLM's simulator.                              
+ See also: servecast replicate run, and the guide "vLLM timing provider".                           
                                                                                                     
 

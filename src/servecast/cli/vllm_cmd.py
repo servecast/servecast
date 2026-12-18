@@ -153,7 +153,7 @@ def reproduce(out: Path, markdown: bool, dry_run: bool) -> None:
     _check_dir(out)
     if shutil.which("vllm") is None:
         _fail(3, "vLLM's `vllm` command is not on PATH: this command needs vLLM from pull request 61506 in the same "
-                 "environment, installed as the guide In vLLM's simulator shows")
+                 'environment, installed as the guide "vLLM timing provider" shows')
     out.mkdir(parents=True, exist_ok=True)
     if not (out / E.RATES).is_file():
         shutil.copyfile(E.DATA / E.RATES, out / E.RATES)

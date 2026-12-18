@@ -522,7 +522,7 @@ vllm_app = _group(
     "ServeCast in vLLM's simulator (vLLM pull request 61506), where `servecast.vllm.TimingProvider` prices each step "
     "from the LLM's config.json and a calibration of the GPU, with no recording of the LLM."
 )
-app.add_typer(vllm_app, name="vllm", rich_help_panel="In vLLM's simulator",
+app.add_typer(vllm_app, name="vllm", rich_help_panel="vLLM timing provider",
               short_help="Rerun ServeCast's A100 experiment in vLLM's simulator.")
 
 
@@ -530,7 +530,7 @@ app.add_typer(vllm_app, name="vllm", rich_help_panel="In vLLM's simulator",
     "servecast vllm reproduce",
     "servecast vllm reproduce --markdown",
     "servecast vllm reproduce --dry-run",
-    see_also="`servecast replicate run`, and the guide In vLLM's simulator"))
+    see_also='`servecast replicate run`, and the guide "vLLM timing provider"'))
 def vllm_reproduce(
     output_dir: Annotated[Path, _output_dir(
         "Where the step log, the linear fit and vLLM's runs go. A directory with files this command does not write "

@@ -11,7 +11,7 @@ python score.py
 ```
 
 The scorer prints each simulated sweep against the real one, and `python score.py --markdown` prints the table for a
-GitHub comment. The guide [In vLLM's simulator](../../../docs/guides/vllm.md) gives the commands that rerun the three
+GitHub comment. The guide [vLLM timing provider](../../../docs/guides/vllm.md) gives the commands that rerun the three
 simulations from the release's recording.
 
 ## What is here

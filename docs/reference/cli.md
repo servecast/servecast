@@ -41,7 +41,7 @@ Generated from `servecast --help` by `python tools/gen_cli_reference.py`; do not
 ╭─ Reproduce the paper ────────────────────────────────────────────────────────────────────────────╮
 │ replicate   Reproduce the paper with its pinned versions and data.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ In vLLM's simulator ────────────────────────────────────────────────────────────────────────────╮
+╭─ vLLM timing provider ───────────────────────────────────────────────────────────────────────────╮
 │ vllm        Rerun ServeCast's A100 experiment in vLLM's simulator.                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -1012,7 +1012,7 @@ Generated from `servecast --help` by `python tools/gen_cli_reference.py`; do not
   servecast vllm reproduce --dry-run
 
 
- See also: servecast replicate run, and the guide In vLLM's simulator.
+ See also: servecast replicate run, and the guide "vLLM timing provider".
 ```
 
 ## `servecast workload`

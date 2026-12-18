@@ -67,28 +67,20 @@ Each configuration's `result.json` holds the highest rate as `max_request_rate`.
 
 ## Reproduce the A100 experiment
 
-ServeCast's repository holds, in `tools/vllm_sim/qwen3_8b_a100`, a real sweep of Qwen3-8B on an A100-SXM4-40GB, made
-with `vllm bench sweep serve` with the SM clock locked at 1200 MHz. Its workload is the one of the pull request's
-sensitivity table, 400 requests, random 1024/256, Poisson arrivals, at six loads. The step log recorded during the
-sweep is a file of the v0.2.0 release. These commands simulate the sweep three times, with ServeCast, with vLLM's
-`linear` fitted to the recording and with vLLM's `replay` of it, and compare each with the real runs.
+ServeCast ships a real sweep of Qwen3-8B on an A100-SXM4-40GB, made with `vllm bench sweep serve` with the SM clock
+locked at 1200 MHz. Its workload is the one of the pull request's sensitivity table, 400 requests, random 1024/256,
+Poisson arrivals, at six loads. One command simulates the sweep three times, with ServeCast, with vLLM's `linear`
+fitted to the step log recorded during the sweep, and with vLLM's `replay` of that log, and compares each with the
+real runs.
 
 ```bash
-git clone https://github.com/servecast/servecast.git && cd servecast/tools/vllm_sim/qwen3_8b_a100
-curl -LO https://github.com/servecast/servecast/releases/download/v0.2.0/qwen3-8b-a100-locked1200-steps.jsonl.gz
-sha256sum -c recording.sha256 && gunzip -k qwen3-8b-a100-locked1200-steps.jsonl.gz
-python fit_linear.py qwen3-8b-a100-locked1200-steps.jsonl.gz > linear.json
-export SERVE="vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens 2048 --kv-cache-memory-bytes 17179869184"
-export BENCH="vllm bench serve --model Qwen/Qwen3-8B --dataset-name random --random-input-len 1024 --random-output-len 256 --num-prompts 400 --ignore-eos"
-vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-servecast --simulation-config '{"timing": "servecast.vllm.TimingProvider"}'
-vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-linear --simulation-config "$(cat linear.json)"
-vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-replay --simulation-config '{"timing": "replay", "timing_args": {"path": "qwen3-8b-a100-locked1200-steps.jsonl"}}'
-python score.py rerun
+servecast vllm reproduce
 ```
 
-`fit_linear.py` writes the same fit that `linear.json` already holds. The frontend latency, 9.775 ms, follows the pull
-request's rule, the real minus the simulated median TTFT at the lowest load, simulated by replay without it.
-`python score.py` prints the committed runs, and `--markdown` prints the table for a GitHub comment.
+It downloads the step log, a file of the v0.2.0 release, and checks its SHA-256. The frontend latency, 9.775 ms,
+follows the pull request's rule, the real minus the simulated median TTFT at the lowest load, simulated by replay
+without it. `--markdown` prints the table for a GitHub comment, and `--dry-run` prints the three vLLM commands without
+running them.
 
 ## What it covers
 

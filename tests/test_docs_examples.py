@@ -37,7 +37,6 @@ PARSER = MarkdownIt("commonmark")
 
 _VLLM_CPU = "builds vLLM from pull request 61506 for CPU on a Linux host; checked by hand on Ubuntu 24.04"
 _VLLM_RUN = "needs vLLM from pull request 61506"
-_RERUN = "reruns the A100 experiment; needs vLLM from pull request 61506 and the release's recording"
 
 #: lines of command blocks that are not run, with the reason
 NOT_RUN = {
@@ -83,34 +82,6 @@ NOT_RUN = {
      ' --ignore-eos" --simulation-config \'{"timing": "servecast.vllm.TimingProvider"}\' --slo'
      ' p99_ttft_ms=500,mean_tpot_ms=30 -o results -e servecast-slo'):
         _VLLM_RUN,
-    'git clone https://github.com/servecast/servecast.git && cd servecast/tools/vllm_sim/qwen3_8b_a100':
-        _RERUN,
-    'curl -LO https://github.com/servecast/servecast/releases/download/v0.2.0/qwen3-8b-a100-locked1200-steps.jsonl.gz':
-        _RERUN,
-    'sha256sum -c recording.sha256 && gunzip -k qwen3-8b-a100-locked1200-steps.jsonl.gz':
-        _RERUN,
-    'python fit_linear.py qwen3-8b-a100-locked1200-steps.jsonl.gz > linear.json':
-        _RERUN,
-    ('export SERVE="vllm serve Qwen/Qwen3-8B --max-num-seqs 256 --max-num-batched-tokens 2048'
-     ' --kv-cache-memory-bytes 17179869184"'):
-        _RERUN,
-    ('export BENCH="vllm bench serve --model Qwen/Qwen3-8B --dataset-name random --random-input-len 1024'
-     ' --random-output-len 256 --num-prompts 400 --ignore-eos"'):
-        _RERUN,
-    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
-     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-servecast --simulation-config'
-     ' \'{"timing": "servecast.vllm.TimingProvider"}\''):
-        _RERUN,
-    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
-     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-linear --simulation-config'
-     ' "$(cat linear.json)"'):
-        _RERUN,
-    ('vllm bench sweep simulate --serve-cmd "$SERVE" --bench-cmd "$BENCH" --bench-params'
-     ' results/locked1200/rates.json --frontend-latency-ms 9.775 -o rerun -e sim-replay --simulation-config'
-     ' \'{"timing": "replay", "timing_args": {"path": "qwen3-8b-a100-locked1200-steps.jsonl"}}\''):
-        _RERUN,
-    'python score.py rerun':
-        _RERUN,
 }
 
 

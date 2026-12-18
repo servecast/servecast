@@ -1,0 +1,14 @@
+                                                                                                    
+ Usage: servecast vllm [OPTIONS] COMMAND [ARGS]...                                                  
+                                                                                                    
+ ServeCast in vLLM's simulator (vLLM pull request 61506), where servecast.vllm.TimingProvider       
+ prices each step from the LLM's config.json and a calibration of the GPU, with no recording of the 
+ LLM.                                                                                               
+                                                                                                    
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --help  -h      <bool>  Show this message and exit.                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────────────────────────╮
+│ reproduce  Rerun the A100 experiment in vLLM's simulator and score it.                           │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+

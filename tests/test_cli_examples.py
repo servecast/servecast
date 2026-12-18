@@ -95,6 +95,9 @@ EXPECTED: dict[str, tuple[int, str]] = {
     "servecast profile serving -c m.yaml": (3, "this computer cannot profile"),
     "servecast profile serving -c m.yaml --sweep traffic.load.concurrency=40,80,120":
         (3, "this computer cannot profile"),
+    # without vLLM from pull request 61506, as CI has none (tests/test_cli_vllm.py runs them with a stand-in for it)
+    "servecast vllm reproduce": (3, "is not on PATH"),
+    "servecast vllm reproduce --markdown": (3, "is not on PATH"),
 }
 #: examples that run for hours: the full recomputation of a GPU's transfer matrices. Its predictions are the paper
 #: parity's (tools/parity.py paper, in the parity-full workflow), so only the command around them waits for

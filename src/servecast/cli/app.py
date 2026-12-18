@@ -516,6 +516,44 @@ def replicate_verify(
     replicate_cmd.verify([e.value for e in experiments or []], output_format.value, jobs)
 
 
+# vllm ----------------------------------------------------------------------------------------------------
+
+vllm_app = _group(
+    "ServeCast in vLLM's simulator (vLLM pull request 61506), where `servecast.vllm.TimingProvider` prices each step "
+    "from the LLM's config.json and a calibration of the GPU, with no recording of the LLM."
+)
+app.add_typer(vllm_app, name="vllm", rich_help_panel="In vLLM's simulator",
+              short_help="Rerun ServeCast's A100 experiment in vLLM's simulator.")
+
+
+@vllm_app.command("reproduce", epilog=_examples(
+    "servecast vllm reproduce",
+    "servecast vllm reproduce --markdown",
+    "servecast vllm reproduce --dry-run",
+    see_also="`servecast replicate run`, and the guide In vLLM's simulator"))
+def vllm_reproduce(
+    output_dir: Annotated[Path, _output_dir(
+        "Where the step log, the linear fit and vLLM's runs go. A directory with files this command does not write "
+        "is refused, and an earlier run in it is resumed.")] = Path("servecast-vllm"),
+    markdown: Annotated[bool, typer.Option("--markdown", rich_help_panel="Output",
+                                           help="Print the table as GitHub markdown, for a comment.")] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", rich_help_panel="Output",
+                                          help="Print what it would download and the vLLM commands it would run, "
+                                               "and run nothing.")] = False,
+) -> None:
+    """Rerun the A100 experiment in vLLM's simulator and score it.
+
+    ServeCast ships a real sweep of Qwen3-8B on an A100-SXM4-40GB, made with `vllm bench sweep serve` at six loads
+    with the workload of the pull request's sensitivity table. This command downloads the step log recorded during
+    that sweep and checks its SHA-256, fits vLLM's `linear` provider to it, runs `vllm bench sweep simulate` on the
+    same files three times, with ServeCast, with `linear` and with vLLM's `replay` of the step log, and prints each
+    against the real runs, in %. It needs vLLM from the pull request in the same environment, and no GPU.
+    """
+    from servecast.cli import vllm_cmd
+
+    vllm_cmd.reproduce(output_dir, markdown, dry_run)
+
+
 # workload ------------------------------------------------------------------------------------------------
 
 workload_app = _group("Inspect a trace, or turn a mean-and-variance workload into concrete requests.")
